@@ -155,6 +155,7 @@ const interiorStepEl = document.getElementById('interior-step')!;
 const interiorTitleEl = document.getElementById('interior-title')!;
 const interiorSubEl = document.getElementById('interior-subtitle')!;
 const btnTourAuto = document.getElementById('btn-tour-auto') as HTMLButtonElement;
+const btnTourAudio = document.getElementById('btn-tour-audio') as HTMLButtonElement;
 const hudFooter = document.getElementById('hud-footer')!;
 
 const interiorTour = new InteriorTourController(
@@ -185,6 +186,8 @@ function exitInteriorTour(flyToOverview = false): void {
   btnInteriorTour.classList.remove('active');
   btnTourAuto.classList.remove('active');
   btnTourAuto.textContent = '▶ Auto-paseo';
+  btnTourAudio.classList.remove('active');
+  btnTourAudio.textContent = '🔊 Audioguía';
   interiorBar.hidden = true;
   hudFooter.innerHTML =
     '<span>Arrastra para rotar · Rueda para zoom · Clic derecho para desplazar</span>';
@@ -208,6 +211,12 @@ btnTourAuto.addEventListener('click', () => {
   const playing = interiorTour.toggleAutoPlay();
   btnTourAuto.classList.toggle('active', playing);
   btnTourAuto.textContent = playing ? '⏸ Pausar' : '▶ Auto-paseo';
+});
+
+btnTourAudio.addEventListener('click', () => {
+  const enabled = interiorTour.toggleAudio();
+  btnTourAudio.classList.toggle('active', enabled);
+  btnTourAudio.textContent = enabled ? '🔇 Silenciar' : '🔊 Audioguía';
 });
 
 function setCinematicTour(active: boolean): void {

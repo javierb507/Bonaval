@@ -455,6 +455,37 @@ input[type='range']::-webkit-slider-thumb {
   box-shadow: var(--shadow-hud);
 }
 
+/* Interior 2D Floor-Plan Minimap */
+.interior-minimap {
+  position: fixed;
+  top: 94px;
+  right: 16px;
+  z-index: 15;
+  background: var(--bg-glass-strong);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-lg);
+  padding: 10px 12px 8px;
+  box-shadow: var(--shadow-hud);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.interior-minimap[hidden] {
+  display: none;
+}
+
+.minimap-header {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
 /* Interior Guided Tour Bar */
 .interior-bar {
   position: fixed;

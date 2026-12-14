@@ -522,10 +522,14 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     ruinsBaseGroup.add(slit);
   }
 
-  // Helical stone spiral staircase inside turret
+  // Helical stone spiral staircase inside turret + warm interior turret light
   const spiralStairs = createSpiralStaircase(turretBaseH - 0.3, turretR - 0.48, trim);
   spiralStairs.position.set(turretX, 0, turretZ);
   ruinsBaseGroup.add(spiralStairs);
+
+  const turretLight = new THREE.PointLight('#ffd9a0', 9, 14, 1.5);
+  turretLight.position.set(turretX, 5.6, turretZ);
+  ruinsBaseGroup.add(turretLight);
 
   // Reconstructed upper turret drum, stone cornice ring & conical terracotta spire
   const turretUpper = new THREE.Mesh(
