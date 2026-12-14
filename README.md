@@ -1,5 +1,11 @@
 # Monasterio de Santa María de Bonaval — Modelo y Reconstrucción 3D
 
+> *«Aliquid amplius invenies in silvis quam in libris; ligna et lapides docebunt te quod a magistris audire non possis.»*
+>
+> *(«Encontrarás algo más en los bosques que en los libros; los árboles y las piedras te enseñarán lo que no puedes oír de los maestros.»)*
+>
+> — **San Bernardo de Claraval** *(inspirador de la espiritualidad y la arquitectura austera del Císter, s. XII)*
+
 Visor 3D interactivo realista del **Monasterio de Santa María de Bonaval** (Retiendas, Guadalajara), cenobio cisterciense del siglo XII–XIII situado en el valle del río Jarama. Construido con **Three.js**, **TypeScript** y **Vite**, permite alternar entre el **estado actual en ruinas consolidadas**, una **reconstrucción histórica cisterciense completa** y un **modo comparativo**, además de recorrer su interior a escala humana y exportar el modelo a `.glb` / `.gltf`.
 
 ![Vista aérea de la reconstrucción histórica del Monasterio de Bonaval](docs/screenshots/01-reconstruccion-aerea.png)
