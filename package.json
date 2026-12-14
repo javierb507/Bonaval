@@ -1,0 +1,20 @@
+{
+  "name": "monasterio-bonaval-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Modelo 3D realista e interactivo del Monasterio de Santa María de Bonaval (Retiendas, Guadalajara) con modo dual ruinas/reconstrucción y exportación GLB/GLTF",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.174.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  }
+}

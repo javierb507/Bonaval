@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Monasterio de Santa María de Bonaval — Reconstrucción 3D</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="canvas-container"></div>
+
+    <!-- Top Header -->
+    <header class="hud-header">
+      <div class="title-block">
+        <span class="eyebrow">Retiendas · Guadalajara · Siglo XII (Císter)</span>
+        <h1>Monasterio de Santa María de Bonaval</h1>
+      </div>
+      <div class="header-actions">
+        <button id="btn-interior-tour" class="pill-btn" title="Entrar al recorrido guiado a pie por el interior">
+          <span class="dot"></span> Tour interior
+        </button>
+        <button id="btn-cinematic" class="pill-btn" title="Iniciar o detener el vuelo cinematográfico automático">
+          <span class="dot"></span> Vuelo cinematográfico
+        </button>
+        <button id="btn-annotations" class="pill-btn active" title="Mostrar u ocultar puntos de interés">
+          <span class="dot"></span> Puntos de interés
+        </button>
+        <button id="btn-export-glb" class="pill-btn primary" title="Descargar modelo 3D en formato binario .glb">
+          Exportar .GLB
+        </button>
+        <button id="btn-export-gltf" class="pill-btn" title="Descargar modelo 3D en formato .gltf">
+          Exportar .GLTF
+        </button>
+      </div>
+    </header>
+
+    <!-- Left Control Panel -->
+    <aside class="hud-panel" id="control-panel">
+      <div class="panel-section">
+        <h2>Estado arquitectónico</h2>
+        <div class="mode-switcher" role="group" aria-label="Modo de visualización">
+          <button class="mode-btn" data-mode="ruins">Ruinas actuales</button>
+          <button class="mode-btn active" data-mode="reconstructed">Reconstrucción</button>
+          <button class="mode-btn" data-mode="compare">Comparar</button>
+        </div>
+
+        <div class="slider-group" id="compare-slider-group" style="display: none;">
+          <div class="slider-label">
+            <span>Transición ruinas → reconstrucción</span>
+            <strong id="compare-value">50%</strong>
+          </div>
+          <input type="range" id="compare-slider" min="0" max="100" value="50" />
+        </div>
+
+        <p class="mode-note" id="mode-description">
+          Reconstrucción histórica cisterciense completa (s. XIII–XVI) con bóvedas de crucería, cubiertas de teja árabe, portada sur, torre de caracol e hipótesis de claustro norte.
+        </p>
+      </div>
+
+      <div class="panel-section">
+        <h2>Iluminación solar</h2>
+        <div class="slider-group">
+          <div class="slider-label">
+            <span>Hora del día</span>
+            <strong id="time-value">16:30</strong>
+          </div>
+          <input type="range" id="time-slider" min="6" max="22" step="0.25" value="16.5" />
+        </div>
+        <div class="preset-row">
+          <button class="chip-btn" data-time="7.5">Amanecer</button>
+          <button class="chip-btn" data-time="13">Mediodía</button>
+          <button class="chip-btn active" data-time="16.5">Atardecer</button>
+          <button class="chip-btn" data-time="21">Nocturna</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h2>Cámaras y recorridos</h2>
+        <div class="camera-grid">
+          <button class="cam-btn active" data-cam="overview">Vista aérea</button>
+          <button class="cam-btn" data-cam="southPortal">Portada Sur y Rosetón</button>
+          <button class="cam-btn" data-cam="apse">Cabecera y Ábsides</button>
+          <button class="cam-btn" data-cam="interior">Interior y Crucero</button>
+          <button class="cam-btn" data-cam="tower">Torre de Caracol</button>
+          <button class="cam-btn" data-cam="cloister">Claustro y Sacristía</button>
+        </div>
+      </div>
+
+      <div class="panel-section compact">
+        <label class="toggle-row">
+          <input type="checkbox" id="toggle-environment" checked />
+          <span>Entorno del valle del Jarama</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggle-wireframe" />
+          <span>Vista estructural (malla)</span>
+        </label>
+      </div>
+    </aside>
+
+    <!-- Hotspot Layer -->
+    <div id="annotations-layer"></div>
+
+    <!-- Hotspot Info Drawer -->
+    <div class="info-card" id="info-card" hidden>
+      <button class="info-close" id="info-close" aria-label="Cerrar">×</button>
+      <span class="info-tag" id="info-tag">Elemento arquitectónico</span>
+      <h3 id="info-title"></h3>
+      <p id="info-body"></p>
+    </div>
+
+    <!-- Export Toast -->
+    <div class="toast" id="toast" hidden></div>
+
+    <!-- Interior Guided Tour Floating Bar -->
+    <div class="interior-bar" id="interior-bar" hidden>
+      <div class="interior-bar-info">
+        <span class="interior-step" id="interior-step">1 / 6 · Tour interior</span>
+        <strong id="interior-title">Pies de la Nave Central</strong>
+        <p id="interior-subtitle"></p>
+      </div>
+      <div class="interior-bar-controls">
+        <button id="btn-tour-prev" class="tour-btn" title="Estancia anterior">← Anterior</button>
+        <button id="btn-tour-auto" class="tour-btn" title="Recorrido automático guiado">▶ Auto-paseo</button>
+        <button id="btn-tour-next" class="tour-btn primary" title="Siguiente estancia">Siguiente →</button>
+        <button id="btn-tour-exit" class="tour-btn ghost" title="Volver a vista exterior">Salir</button>
+      </div>
+    </div>
+
+    <!-- Bottom Hint -->
+    <footer class="hud-footer" id="hud-footer">
+      <span>Arrastra para rotar · Rueda para zoom · Clic derecho para desplazar</span>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

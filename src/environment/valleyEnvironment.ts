@@ -1,0 +1,668 @@
+import * as THREE from 'three';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+
+export interface ValleyEnvironment {
+  group: THREE.Group;
+  sunLight: THREE.DirectionalLight;
+  hemiLight: THREE.HemisphereLight;
+  ambientLight: THREE.AmbientLight;
+  monumentLights: THREE.PointLight[];
+  updateTimeOfDay: (hour: number) => void;
+  updateAnimation: (elapsed: number) => void;
+}
+
+function seededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+export function terrainHeight(x: number, z: number): number {
+  // Flat terraced plateau around the monastery & cloister (-30..20, -31..19)
+  const dx = Math.max(0, Math.abs(x + 4.5) - 27);
+  const dz = Math.max(0, Math.abs(z + 5.5) - 24);
+  const distFromPlateau = Math.hypot(dx, dz);
+
+  // Winding Río Jarama channel along the north valley floor
+  const riverCenterZ = -52 + Math.sin(x * 0.022) * 14 + Math.cos(x * 0.011) * 6;
+  const distToRiver = Math.abs(z - riverCenterZ);
+  const riverCarve = Math.exp(-Math.pow(distToRiver / 13.5, 2)) * -4.2;
+
+  // Rolling Sierra Norte de Guadalajara hills & slate ridges in the distance
+  const hillMask = Math.min(1, Math.pow(distFromPlateau / 36, 1.45));
+  const hills =
+    (Math.sin(x * 0.02 + 0.5) * Math.cos(z * 0.018) * 16 +
+      Math.sin(x * 0.045 - z * 0.032) * 7.2 +
+      Math.cos(x * 0.08 + z * 0.07) * 2.4 +
+      Math.max(0, z - 34) * 0.34 +
+      Math.max(0, -z - 72) * 0.42) *
+    hillMask;
+
+  return -0.54 + hills + (distFromPlateau > 5 ? riverCarve : 0);
+}
+
+function createTerrainDetailTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(4049);
+
+  ctx.fillStyle = '#dcdcdc';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 4200; i++) {
+    const v = 165 + (rand() - 0.5) * 85;
+    ctx.fillStyle = `rgb(${v | 0}, ${v | 0}, ${v | 0})`;
+    ctx.fillRect(rand() * size, rand() * size, 1 + rand() * 3, 1 + rand() * 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 36);
+  return tex;
+}
+
+/**
+ * Creates an animated custom GLSL water shader for the Río Jarama
+ * with flowing directional ripples, Fresnel sky reflections, and sun specular glints.
+ */
+function createJaramaRiver(): {
+  mesh: THREE.Mesh;
+  uniforms: {
+    uTime: { value: number };
+    uSunDir: { value: THREE.Vector3 };
+    uSunColor: { value: THREE.Color };
+    uSkyColor: { value: THREE.Color };
+    uWaterDeep: { value: THREE.Color };
+  };
+} {
+  const uniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: new THREE.Vector3(0.4, 0.5, 0.4).normalize() },
+    uSunColor: { value: new THREE.Color('#ffdfb0') },
+    uSkyColor: { value: new THREE.Color('#8cb6dc') },
+    uWaterDeep: { value: new THREE.Color('#1d444d') },
+  };
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        float w1 = sin(pos.x * 0.35 + uTime * 1.45) * 0.045;
+        float w2 = cos(pos.z * 0.55 - uTime * 1.15 + pos.x * 0.18) * 0.032;
+        pos.y += w1 + w2;
+        vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = worldPos.xyz;
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform vec3 uSkyColor;
+      uniform vec3 uWaterDeep;
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+
+      void main() {
+        vec2 p = vWorldPos.xz;
+        // Multi-directional flowing river ripples
+        float r1 = sin(p.x * 1.6 + uTime * 2.1 + sin(p.y * 0.8)) * 0.5;
+        float r2 = cos(p.y * 2.2 - uTime * 1.7 + p.x * 0.9) * 0.5;
+        float r3 = sin((p.x + p.y) * 3.1 + uTime * 2.9) * 0.25;
+
+        vec3 normal = normalize(vec3((r1 + r3) * 0.14, 1.0, (r2 - r3) * 0.14));
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+
+        // Fresnel reflection
+        float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.2);
+        fresnel = clamp(0.14 + fresnel * 0.78, 0.0, 0.92);
+
+        // Sun specular shimmer
+        vec3 halfVec = normalize(uSunDir + viewDir);
+        float spec = pow(max(dot(normal, halfVec), 0.0), 96.0) * 1.35;
+
+        vec3 shallow = uWaterDeep * 1.35 + vec3(0.05, 0.08, 0.04);
+        vec3 col = mix(shallow, uSkyColor, fresnel) + uSunColor * spec;
+
+        // Soft shoreline transparency fade
+        float edgeFade = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+        gl_FragColor = vec4(col, clamp(0.86 * edgeFade + 0.12, 0.0, 0.94));
+      }
+    `,
+  });
+
+  const geo = new THREE.PlaneGeometry(310, 48, 96, 20);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, -2.35, -52);
+  return { mesh, uniforms };
+}
+
+/**
+ * Builds a flock of animated soaring birds (vencejos / aves serranas) circling high over the monastery.
+ */
+function createSoaringBirds(): {
+  group: THREE.Group;
+  update: (elapsed: number) => void;
+} {
+  const group = new THREE.Group();
+  const birdMat = new THREE.MeshStandardMaterial({
+    color: '#262320',
+    roughness: 0.85,
+    side: THREE.DoubleSide,
+  });
+
+  const wingGeo = new THREE.BufferGeometry();
+  wingGeo.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([0, 0, 0.12, 0.65, 0, -0.1, 0, 0, -0.16], 3)
+  );
+  wingGeo.computeVertexNormals();
+
+  interface BirdState {
+    root: THREE.Group;
+    leftWing: THREE.Mesh;
+    rightWing: THREE.Mesh;
+    radiusX: number;
+    radiusZ: number;
+    height: number;
+    speed: number;
+    phase: number;
+    flapSpeed: number;
+  }
+
+  const birds: BirdState[] = [];
+  const rand = seededRand(8831);
+
+  for (let i = 0; i < 14; i++) {
+    const bRoot = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.36, 5), birdMat);
+    body.rotation.x = Math.PI / 2;
+    bRoot.add(body);
+
+    const leftWing = new THREE.Mesh(wingGeo, birdMat);
+    const rightWing = new THREE.Mesh(wingGeo, birdMat);
+    rightWing.scale.x = -1;
+    bRoot.add(leftWing, rightWing);
+
+    group.add(bRoot);
+    birds.push({
+      root: bRoot,
+      leftWing,
+      rightWing,
+      radiusX: 22 + rand() * 34,
+      radiusZ: 18 + rand() * 28,
+      height: 19 + rand() * 14,
+      speed: 0.14 + rand() * 0.12,
+      phase: rand() * Math.PI * 2,
+      flapSpeed: 5.5 + rand() * 3.5,
+    });
+  }
+
+  const update = (elapsed: number) => {
+    for (const b of birds) {
+      const a = elapsed * b.speed + b.phase;
+      const x = -4 + Math.cos(a) * b.radiusX;
+      const z = -6 + Math.sin(a) * b.radiusZ;
+      const y = b.height + Math.sin(elapsed * 0.7 + b.phase) * 1.4;
+
+      const nx = -4 + Math.cos(a + 0.05) * b.radiusX;
+      const nz = -6 + Math.sin(a + 0.05) * b.radiusZ;
+
+      b.root.position.set(x, y, z);
+      b.root.lookAt(nx, y, nz);
+
+      // Periodic glide + flap
+      const glide = Math.sin(elapsed * 0.9 + b.phase) > 0.15 ? 1 : 0.18;
+      const flap = Math.sin(elapsed * b.flapSpeed + b.phase) * 0.55 * glide;
+      b.leftWing.rotation.z = flap;
+      b.rightWing.rotation.z = -flap;
+    }
+  };
+
+  return { group, update };
+}
+
+/**
+ * Floating golden atmospheric dust motes / sunlit pollen around the monastery ruins & portal.
+ */
+function createSunlitMotes(): {
+  points: THREE.Points;
+  update: (elapsed: number) => void;
+} {
+  const count = 260;
+  const positions = new Float32Array(count * 3);
+  const phases = new Float32Array(count);
+  const rand = seededRand(5150);
+
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = -26 + rand() * 44;
+    positions[i * 3 + 1] = 0.8 + rand() * 13.5;
+    positions[i * 3 + 2] = -20 + rand() * 38;
+    phases[i] = rand() * Math.PI * 2;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  const mat = new THREE.PointsMaterial({
+    color: '#ffe9b8',
+    size: 0.11,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const points = new THREE.Points(geo, mat);
+
+  const update = (elapsed: number) => {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < count; i++) {
+      const ph = phases[i];
+      pos.setY(i, pos.getY(i) + Math.sin(elapsed * 0.6 + ph) * 0.0028);
+      pos.setX(i, pos.getX(i) + Math.cos(elapsed * 0.4 + ph) * 0.0022);
+    }
+    pos.needsUpdate = true;
+  };
+
+  return { points, update };
+}
+
+export function createValleyEnvironment(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer
+): ValleyEnvironment {
+  const group = new THREE.Group();
+  group.name = 'Entorno_Valle_Jarama_Retiendas';
+
+  // 1. Physical Sky Dome + PMREM Environment Map Generator
+  const sky = new Sky();
+  sky.scale.setScalar(4500);
+  scene.add(sky);
+
+  const skyUniforms = sky.material.uniforms;
+  skyUniforms['turbidity'].value = 4.2;
+  skyUniforms['rayleigh'].value = 1.8;
+  skyUniforms['mieCoefficient'].value = 0.005;
+  skyUniforms['mieDirectionalG'].value = 0.82;
+
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  pmremGenerator.compileEquirectangularShader();
+  let envRT: THREE.WebGLRenderTarget | null = null;
+
+  // 2. High-Resolution Sculpted Valley Terrain with Micro-Detail & Vertex Colors
+  const size = 320;
+  const segs = 150;
+  const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
+  terrainGeo.rotateX(-Math.PI / 2);
+
+  const pos = terrainGeo.attributes.position;
+  const colors: number[] = [];
+  const cMeadow = new THREE.Color('#64723e');
+  const cDryGrass = new THREE.Color('#9c8b5c');
+  const cRiverbank = new THREE.Color('#425c30');
+  const cPebble = new THREE.Color('#8e8575');
+  const cRock = new THREE.Color('#736c60');
+  const cPath = new THREE.Color('#b6a584');
+  const temp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const y = terrainHeight(x, z);
+    pos.setY(i, y);
+
+    const pathCenterX = Math.sin(z * 0.065) * 4.2;
+    const onPath = Math.abs(x - pathCenterX) < 2.4 && z > 14 && z < 88;
+    if (onPath) {
+      temp.copy(cPath);
+    } else if (y < -2.2) {
+      temp.copy(cPebble);
+    } else if (y < -1.1) {
+      temp.copy(cRiverbank);
+    } else if (y > 9.5) {
+      temp.copy(cRock).lerp(cDryGrass, 0.32);
+    } else {
+      const blend = 0.5 + 0.5 * Math.sin(x * 0.075) * Math.cos(z * 0.075);
+      temp.copy(cMeadow).lerp(cDryGrass, blend * 0.5);
+    }
+    colors.push(temp.r, temp.g, temp.b);
+  }
+
+  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  terrainGeo.computeVertexNormals();
+
+  const terrainMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    map: createTerrainDetailTexture(),
+    roughness: 0.96,
+    metalness: 0.0,
+  });
+  const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+  terrainMesh.receiveShadow = true;
+  group.add(terrainMesh);
+
+  // 3. Dry-Stone Retaining Walls (Muros de piedra seca) lining the approach path
+  const dryStoneMat = new THREE.MeshStandardMaterial({ color: '#8f8572', roughness: 0.96 });
+  for (let z = 19; z <= 48; z += 3.2) {
+    const pathX = Math.sin(z * 0.065) * 4.2;
+    for (const side of [-1, 1]) {
+      const wx = pathX + side * 3.4;
+      const wy = terrainHeight(wx, z);
+      const wallSeg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, 3.0), dryStoneMat);
+      wallSeg.position.set(wx, wy + 0.35, z);
+      wallSeg.rotation.y = Math.cos(z * 0.065) * 0.25;
+      wallSeg.castShadow = true;
+      wallSeg.receiveShadow = true;
+      group.add(wallSeg);
+    }
+  }
+
+  // 4. Animated Río Jarama Shader Water
+  const river = createJaramaRiver();
+  group.add(river.mesh);
+
+  // 5. Realistic Multi-Cluster Botanical Vegetation (Chopos, Encinas & Cipreses)
+  const rand = seededRand(7711);
+  const treeCount = 175;
+  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.28, 3.6, 7);
+  trunkGeo.translate(0, 1.8, 0);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4f3d2d', roughness: 0.94 });
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  trunks.castShadow = true;
+  trunks.receiveShadow = true;
+
+  // 3 foliage lobes per tree for organic multi-cluster canopies (3 * treeCount instances)
+  const lobeGeo = new THREE.IcosahedronGeometry(1.75, 1);
+  const lobeMat = new THREE.MeshStandardMaterial({ color: '#496135', roughness: 0.92 });
+  const canopies = new THREE.InstancedMesh(lobeGeo, lobeMat, treeCount * 3);
+  canopies.castShadow = true;
+  canopies.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const cCol = new THREE.Color();
+  let placed = 0;
+
+  while (placed < treeCount) {
+    const x = (rand() - 0.5) * 250;
+    const z = (rand() - 0.5) * 250;
+
+    // Keep monastery footprint & approach road clear
+    if (x > -34 && x < 24 && z > -35 && z < 24) continue;
+    const pathX = Math.sin(z * 0.065) * 4.2;
+    if (Math.abs(x - pathX) < 5.5 && z > 12 && z < 85) continue;
+
+    const y = terrainHeight(x, z);
+    if (y < -2.1) continue;
+
+    const isRiparian = z < -32 && z > -74;
+    const baseScale = isRiparian ? 0.72 + rand() * 0.45 : 0.9 + rand() * 0.65;
+    const heightScale = isRiparian ? 1.85 + rand() * 1.15 : 0.95 + rand() * 0.55;
+
+    // Trunk
+    dummy.position.set(x, y - 0.15, z);
+    dummy.rotation.set((rand() - 0.5) * 0.08, rand() * Math.PI * 2, (rand() - 0.5) * 0.08);
+    dummy.scale.set(baseScale * 0.85, heightScale, baseScale * 0.85);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(placed, dummy.matrix);
+
+    // 3 organic canopy clusters per tree
+    const canopyY = y + 3.4 * heightScale;
+    const offsets: [number, number, number, number][] = isRiparian
+      ? [
+          [0, 0.8, 0, 1.05],
+          [0.35, -0.6, 0.3, 0.92],
+          [-0.3, 2.2, -0.25, 0.78],
+        ]
+      : [
+          [0, 0.6, 0, 1.25],
+          [1.25, -0.15, 0.65, 1.0],
+          [-1.15, -0.1, -0.7, 0.96],
+        ];
+
+    for (let k = 0; k < 3; k++) {
+      const [ox, oy, oz, sc] = offsets[k];
+      dummy.position.set(x + ox * baseScale, canopyY + oy * baseScale, z + oz * baseScale);
+      dummy.rotation.set(rand() * 2, rand() * 2, rand() * 2);
+      dummy.scale.set(
+        baseScale * sc * (isRiparian ? 0.75 : 1.18),
+        baseScale * sc * (isRiparian ? 1.35 : 0.88),
+        baseScale * sc * (isRiparian ? 0.75 : 1.18)
+      );
+      dummy.updateMatrix();
+      const idx = placed * 3 + k;
+      canopies.setMatrixAt(idx, dummy.matrix);
+
+      if (isRiparian) {
+        cCol.set('#678542').offsetHSL((rand() - 0.5) * 0.04, 0, (rand() - 0.5) * 0.09);
+      } else {
+        cCol.set('#384e2b').offsetHSL((rand() - 0.5) * 0.03, 0, (rand() - 0.5) * 0.08);
+      }
+      canopies.setColorAt(idx, cCol);
+    }
+    placed++;
+  }
+  group.add(trunks, canopies);
+
+  // 6. Instanced Wild Grass Tufts & Mediterranean Scrub (Jaras/Romero) with Wind Sway
+  const grassCount = 1200;
+  const grassGeo = new THREE.ConeGeometry(0.16, 0.65, 4);
+  grassGeo.translate(0, 0.32, 0);
+  const grassMat = new THREE.MeshStandardMaterial({
+    color: '#798548',
+    roughness: 0.95,
+  });
+  const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
+  grassMesh.receiveShadow = true;
+
+  let gPlaced = 0;
+  while (gPlaced < grassCount) {
+    const gx = (rand() - 0.5) * 115;
+    const gz = (rand() - 0.5) * 115;
+    // Avoid solid interior floor of the church
+    if (gx > -25.5 && gx < 14.5 && gz > -14 && gz < 14) continue;
+    const gy = terrainHeight(gx, gz);
+    if (gy < -2.1) continue;
+
+    dummy.position.set(gx, gy - 0.04, gz);
+    dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25);
+    const gs = 0.65 + rand() * 1.15;
+    dummy.scale.set(gs * 1.3, gs, gs * 1.3);
+    dummy.updateMatrix();
+    grassMesh.setMatrixAt(gPlaced, dummy.matrix);
+
+    cCol.set(rand() > 0.35 ? '#758246' : '#9c8c54').offsetHSL(0, 0, (rand() - 0.5) * 0.1);
+    grassMesh.setColorAt(gPlaced, cCol);
+    gPlaced++;
+  }
+  group.add(grassMesh);
+
+  // 7. Weathered Limestone Boulders around the valley slopes & approach
+  const rockGeo = new THREE.DodecahedronGeometry(0.95, 0);
+  const rockMat = new THREE.MeshStandardMaterial({ color: '#8a8272', roughness: 0.95 });
+  const rockCount = 55;
+  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+  rocks.castShadow = true;
+  rocks.receiveShadow = true;
+  let rPlaced = 0;
+  while (rPlaced < rockCount) {
+    const rx = (rand() - 0.5) * 150;
+    const rz = (rand() - 0.5) * 150;
+    if (rx > -30 && rx < 20 && rz > -30 && rz < 20) continue;
+    const ry = terrainHeight(rx, rz);
+    dummy.position.set(rx, ry + 0.1, rz);
+    dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    dummy.scale.set(0.6 + rand() * 1.6, 0.4 + rand() * 0.8, 0.6 + rand() * 1.5);
+    dummy.updateMatrix();
+    rocks.setMatrixAt(rPlaced, dummy.matrix);
+    rPlaced++;
+  }
+  group.add(rocks);
+
+  // 8. Living Atmospheric Wildlife & Sunlit Motes
+  const birds = createSoaringBirds();
+  group.add(birds.group);
+
+  const motes = createSunlitMotes();
+  group.add(motes.points);
+
+  // 9. High-Resolution Lighting System (4096x4096 Shadows!)
+  const hemiLight = new THREE.HemisphereLight('#c8dcf0', '#6b5e4a', 0.65);
+  scene.add(hemiLight);
+
+  const ambientLight = new THREE.AmbientLight('#fff4e4', 0.18);
+  scene.add(ambientLight);
+
+  const sunLight = new THREE.DirectionalLight('#fff2da', 2.8);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(4096, 4096);
+  sunLight.shadow.camera.near = 6;
+  sunLight.shadow.camera.far = 170;
+  const d = 44;
+  sunLight.shadow.camera.left = -d;
+  sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d;
+  sunLight.shadow.camera.bottom = -d;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.025;
+  scene.add(sunLight);
+
+  // Warm monumental uplights for dusk/night visualization
+  const monumentCoords: [number, number, number][] = [
+    [0, 3.2, 16.5],
+    [15.8, 3.2, 0],
+    [0, 4.5, 0],
+    [-14.1, 3.0, -18],
+    [-5.6, 5.0, 13.8],
+  ];
+  const monumentLights = monumentCoords.map(([lx, ly, lz]) => {
+    const pt = new THREE.PointLight('#ffbe6b', 0, 38, 1.45);
+    pt.position.set(lx, ly, lz);
+    scene.add(pt);
+    return pt;
+  });
+
+  const fog = new THREE.FogExp2('#cfd8e0', 0.0032);
+  scene.fog = fog;
+
+  const sunDirVec = new THREE.Vector3();
+
+  const updateTimeOfDay = (hour: number) => {
+    const dayProgress = Math.max(0, Math.min(1, (hour - 6) / 14));
+    const elevation = Math.sin(dayProgress * Math.PI);
+    const azimuth = (dayProgress - 0.5) * Math.PI * 1.18;
+
+    const radius = 84;
+    const sunY = Math.max(-4, elevation * radius - (hour > 20 || hour < 6 ? 12 : 0));
+    const sunX = Math.sin(azimuth) * radius * 0.92;
+    const sunZ = Math.cos(azimuth) * radius * 0.72;
+    sunLight.position.set(sunX, Math.max(3, sunY), sunZ);
+
+    sunDirVec.set(sunX, Math.max(-6, sunY), sunZ).normalize();
+    skyUniforms['sunPosition'].value.copy(sunDirVec);
+    river.uniforms.uSunDir.value.copy(sunDirVec);
+
+    const isNight = hour >= 20.2 || hour <= 6.2;
+    const isGolden = (hour >= 6.2 && hour <= 8.6) || (hour >= 16.0 && hour <= 20.2);
+
+    if (isNight) {
+      sky.visible = false;
+      scene.background = new THREE.Color('#0c121e');
+      sunLight.intensity = 0.25;
+      sunLight.color.set('#7a9ad0');
+      hemiLight.intensity = 0.22;
+      hemiLight.color.set('#2a3b5c');
+      hemiLight.groundColor.set('#161411');
+      ambientLight.intensity = 0.12;
+      fog.color.set('#0c121e');
+      fog.density = 0.0052;
+      river.uniforms.uSkyColor.value.set('#182438');
+      river.uniforms.uSunColor.value.set('#7a9ad0');
+      motes.points.visible = false;
+      monumentLights.forEach((l) => (l.intensity = 34));
+    } else if (isGolden) {
+      sky.visible = true;
+      scene.background = null;
+      const warmth = 1 - Math.min(1, elevation * 1.55);
+      skyUniforms['turbidity'].value = 6.5 + warmth * 3.5;
+      skyUniforms['rayleigh'].value = 2.4 + warmth * 1.1;
+      sunLight.intensity = 1.85 + elevation * 1.25;
+      sunLight.color.set('#ffb46b').lerp(new THREE.Color('#fff2da'), 1 - warmth);
+      hemiLight.intensity = 0.58;
+      hemiLight.color.set('#e8b896');
+      hemiLight.groundColor.set('#5a4b3a');
+      ambientLight.intensity = 0.2;
+      const fogCol = new THREE.Color('#d99f79').lerp(new THREE.Color('#b6cce0'), 1 - warmth * 0.72);
+      fog.color.copy(fogCol);
+      fog.density = 0.0036;
+      river.uniforms.uSkyColor.value.copy(fogCol);
+      river.uniforms.uSunColor.value.copy(sunLight.color);
+      motes.points.visible = true;
+      monumentLights.forEach((l) => (l.intensity = hour > 18.0 ? 22 : 0));
+    } else {
+      sky.visible = true;
+      scene.background = null;
+      skyUniforms['turbidity'].value = 3.2;
+      skyUniforms['rayleigh'].value = 1.5;
+      sunLight.intensity = 2.95;
+      sunLight.color.set('#fff7eb');
+      hemiLight.intensity = 0.72;
+      hemiLight.color.set('#c9e0f5');
+      hemiLight.groundColor.set('#7c6e58');
+      ambientLight.intensity = 0.22;
+      fog.color.set('#c4d6e6');
+      fog.density = 0.0028;
+      river.uniforms.uSkyColor.value.set('#8cb8e0');
+      river.uniforms.uSunColor.value.set('#fff7eb');
+      motes.points.visible = true;
+      monumentLights.forEach((l) => (l.intensity = 0));
+    }
+
+    // Bake realistic sky IBL environment map for physically-based reflections!
+    if (sky.visible) {
+      if (envRT) envRT.dispose();
+      envRT = pmremGenerator.fromScene(sky as unknown as THREE.Scene, 0.04);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = isGolden ? 0.65 : 0.78;
+    } else {
+      scene.environment = null;
+    }
+  };
+
+  const updateAnimation = (elapsed: number) => {
+    river.uniforms.uTime.value = elapsed;
+    birds.update(elapsed);
+    if (motes.points.visible) motes.update(elapsed);
+
+    // Subtle organic wind sway on trees & meadow grass
+    canopies.rotation.z = Math.sin(elapsed * 0.7) * 0.0045;
+    grassMesh.rotation.z = Math.sin(elapsed * 1.4) * 0.007;
+  };
+
+  updateTimeOfDay(16.5);
+  scene.add(group);
+
+  return {
+    group,
+    sunLight,
+    hemiLight,
+    ambientLight,
+    monumentLights,
+    updateTimeOfDay,
+    updateAnimation,
+  };
+}
