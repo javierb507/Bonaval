@@ -219,6 +219,16 @@ btnTourAudio.addEventListener('click', () => {
   btnTourAudio.textContent = enabled ? '🔇 Silenciar' : '🔊 Audioguía';
 });
 
+const tourAudioSpeed = document.getElementById('tour-audio-speed') as HTMLSelectElement;
+tourAudioSpeed?.addEventListener('change', () => {
+  interiorTour.setPlaybackRate(Number(tourAudioSpeed.value));
+});
+
+const tourAudioVol = document.getElementById('tour-audio-vol') as HTMLInputElement;
+tourAudioVol?.addEventListener('input', () => {
+  interiorTour.setVolume(Number(tourAudioVol.value));
+});
+
 function setCinematicTour(active: boolean): void {
   cinematicTourActive = active;
   btnCinematic.classList.toggle('active', active);

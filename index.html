@@ -145,7 +145,13 @@
       </div>
       <div class="interior-bar-controls">
         <button id="btn-tour-prev" class="tour-btn" title="Estancia anterior">← Anterior</button>
-        <button id="btn-tour-audio" class="tour-btn" title="Activar o silenciar audioguía en español">🔊 Audioguía</button>
+        <button id="btn-tour-audio" class="tour-btn" title="Activar o silenciar audioguía neuronal en español">🔊 Audioguía</button>
+        <select id="tour-audio-speed" class="tour-select" title="Velocidad de la audioguía" aria-label="Velocidad de la audioguía">
+          <option value="0.9">0.9×</option>
+          <option value="1" selected>1.0×</option>
+          <option value="1.15">1.15×</option>
+        </select>
+        <input type="range" id="tour-audio-vol" class="tour-vol" min="0" max="1" step="0.05" value="0.9" title="Volumen de la audioguía" aria-label="Volumen" />
         <button id="btn-tour-auto" class="tour-btn" title="Recorrido automático guiado">▶ Auto-paseo</button>
         <button id="btn-tour-next" class="tour-btn primary" title="Siguiente estancia">Siguiente →</button>
         <button id="btn-tour-exit" class="tour-btn ghost" title="Volver a vista exterior">Salir</button>

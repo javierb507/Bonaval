@@ -109,6 +109,11 @@ export class InteriorTourController {
   public audioEnabled = false;
   public currentIndex = 0;
 
+  private audioEl: HTMLAudioElement | null = null;
+  private audioPlaying = false;
+  private playbackRate = 1.0;
+  private audioVolume = 0.9;
+
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
   private domElement: HTMLElement;
@@ -361,12 +366,43 @@ export class InteriorTourController {
   }
 
   private speakStop(stop: InteriorStop): void {
+    this.stopSpeech();
+    if (!this.audioEnabled) return;
+
+    // 1. Prefer pre-generated studio-quality Castilian Spanish neural narration MP3 (Issue #7)
+    const audioUrl = `${import.meta.env.BASE_URL}audio/tour/${stop.id}.mp3`;
+    const audio = new Audio(audioUrl);
+    audio.volume = this.audioVolume;
+    audio.playbackRate = this.playbackRate;
+    this.audioEl = audio;
+    this.audioPlaying = true;
+
+    audio.addEventListener('ended', () => {
+      this.audioPlaying = false;
+      // Smoothly trigger next stop in Auto-paseo shortly after narration finishes
+      if (this.active && this.autoPlay) {
+        this.autoTimer = 5.6;
+      }
+    });
+
+    audio.addEventListener('error', () => {
+      this.audioPlaying = false;
+      this.speakFallbackWebSpeech(stop);
+    });
+
+    audio.play().catch(() => {
+      this.audioPlaying = false;
+      this.speakFallbackWebSpeech(stop);
+    });
+  }
+
+  private speakFallbackWebSpeech(stop: InteriorStop): void {
     if (!this.audioEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(`${stop.title}. ${stop.narration}`);
     utter.lang = 'es-ES';
-    utter.rate = 0.96;
-    utter.pitch = 1.0;
+    utter.rate = this.playbackRate;
+    utter.volume = this.audioVolume;
 
     const voices = window.speechSynthesis.getVoices();
     const esVoice =
@@ -374,13 +410,34 @@ export class InteriorTourController {
       voices.find((v) => v.lang.toLowerCase().startsWith('es'));
     if (esVoice) utter.voice = esVoice;
 
+    this.audioPlaying = true;
+    utter.onend = () => {
+      this.audioPlaying = false;
+      if (this.active && this.autoPlay) this.autoTimer = 5.6;
+    };
     window.speechSynthesis.speak(utter);
   }
 
   public stopSpeech(): void {
+    this.audioPlaying = false;
+    if (this.audioEl) {
+      this.audioEl.pause();
+      this.audioEl.currentTime = 0;
+      this.audioEl = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+  }
+
+  public setPlaybackRate(rate: number): void {
+    this.playbackRate = rate;
+    if (this.audioEl) this.audioEl.playbackRate = rate;
+  }
+
+  public setVolume(vol: number): void {
+    this.audioVolume = Math.max(0, Math.min(1, vol));
+    if (this.audioEl) this.audioEl.volume = this.audioVolume;
   }
 
   public toggleAudio(): boolean {
@@ -547,17 +604,19 @@ export class InteriorTourController {
       }
     }
 
-    // Auto-play progression through interior stops
+    // Auto-play progression through interior stops (waits for neural audio narration to finish!)
     if (this.autoPlay && !this.transitioning) {
-      this.autoTimer += delta;
       if (!this.spiralActive) {
         const dir = new THREE.Vector3().subVectors(this.controls.target, this.camera.position);
         dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), delta * 0.14);
         this.controls.target.copy(this.camera.position).add(dir);
       }
 
-      if (this.autoTimer > (this.spiralActive ? 8.5 : 7.0)) {
-        this.next();
+      if (!this.audioEnabled || !this.audioPlaying) {
+        this.autoTimer += delta;
+        if (this.autoTimer > (this.spiralActive ? 8.5 : 7.0)) {
+          this.next();
+        }
       }
     }
 

@@ -21,6 +21,54 @@ function seededRand(seed: number): () => number {
 }
 
 /**
+ * Converts a grayscale height canvas to a tangent-space RGB Normal Map (Sobel filter).
+ */
+function heightToNormal(
+  heightCanvas: HTMLCanvasElement,
+  strength: number,
+  repeatX: number,
+  repeatY: number
+): THREE.CanvasTexture {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const src = heightCanvas.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
+  const dst = img.data;
+
+  const sample = (x: number, y: number) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx =
+        (sample(x + 1, y - 1) + 2 * sample(x + 1, y) + sample(x + 1, y + 1) -
+          (sample(x - 1, y - 1) + 2 * sample(x - 1, y) + sample(x - 1, y + 1))) *
+        strength;
+      const dy =
+        (sample(x - 1, y + 1) + 2 * sample(x, y + 1) + sample(x + 1, y + 1) -
+          (sample(x - 1, y - 1) + 2 * sample(x, y - 1) + sample(x + 1, y - 1))) *
+        strength;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      const i = (y * w + x) * 4;
+      dst[i] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+      dst[i + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+      dst[i + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      dst[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(out);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
  * Bilinear interpolation over the real georeferenced DEM of Retiendas / Hoz del Río Jarama
  * (33x33 grid covering 480m x 480m centered at 40.96722°N, -3.28278°W, base 878.8 m a.s.l.).
  */
@@ -43,25 +91,18 @@ function sampleRealDem(x: number, z: number): number {
   const h01 = h[(iz0 + 1) * n + ix0];
   const h11 = h[(iz0 + 1) * n + (ix0 + 1)];
 
-  const top = h00 * (1 - tx) + h10 * tx;
-  const bot = h01 * (1 - tx) + h11 * tx;
-  return top * (1 - tz) + bot * tz;
+  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
 }
 
 export function terrainHeight(x: number, z: number): number {
-  // Flat terraced monastic plateau around the church & cloister (-28..18, -29..18)
   const dx = Math.max(0, Math.abs(x + 4.5) - 26);
   const dz = Math.max(0, Math.abs(z + 5.5) - 23);
   const distFromPlateau = Math.hypot(dx, dz);
 
-  // Smooth blend from the flat monastic terrace (Y = -0.54, 878.8m a.s.l.) into the REAL Retiendas DEM
-  const blend = Math.min(1, Math.pow(distFromPlateau / 26, 1.35));
+  const blend = Math.min(1, Math.pow(distFromPlateau / 28, 1.35));
   const realRelY = sampleRealDem(x, z);
+  const micro = (Math.sin(x * 0.13 + z * 0.11) * 0.35 + Math.cos(x * 0.25 - z * 0.21) * 0.18) * blend;
 
-  // Subtle natural rocky micro-relief so the 15m DEM feels crisp at close range
-  const micro = (Math.sin(x * 0.14 + z * 0.11) * 0.45 + Math.cos(x * 0.27 - z * 0.22) * 0.22) * blend;
-
-  // Gentle Jarama river gorge carving along the lower northern valley floor
   const riverCenterZ = -56 + Math.sin(x * 0.02) * 14;
   const distToRiver = Math.abs(z - riverCenterZ);
   const riverCarve = distFromPlateau > 8 ? Math.exp(-Math.pow(distToRiver / 14, 2)) * -3.8 : 0;
@@ -69,33 +110,221 @@ export function terrainHeight(x: number, z: number): number {
   return -0.54 + (realRelY * 0.85 + micro) * blend + riverCarve;
 }
 
-function createTerrainDetailTexture(): THREE.CanvasTexture {
+/**
+ * Generates an organic multi-layered Castilian earth/meadow PBR texture + Sobel normal map.
+ */
+function createTerrainPBRTextures(): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
+  const size = 512;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = size;
+  cCanvas.height = size;
+  const ctx = cCanvas.getContext('2d')!;
+
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = size;
+  hCanvas.height = size;
+  const hCtx = hCanvas.getContext('2d')!;
+
+  const rand = seededRand(4049);
+
+  // Neutral warm organic base (tinted by terrain vertex colors)
+  ctx.fillStyle = '#cfcabd';
+  ctx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = '#808080';
+  hCtx.fillRect(0, 0, size, size);
+
+  // Soft mottled earth & dry grass patches
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 8 + rand() * 30;
+    const shade = 165 + (rand() - 0.5) * 60;
+    ctx.fillStyle = `rgba(${(shade + 6) | 0}, ${shade | 0}, ${(shade - 10) | 0}, 0.22)`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    const hv = 128 + (rand() - 0.5) * 70;
+    hCtx.fillStyle = `rgba(${hv | 0}, ${hv | 0}, ${hv | 0}, 0.28)`;
+    hCtx.beginPath();
+    hCtx.arc(x, y, r * 0.8, 0, Math.PI * 2);
+    hCtx.fill();
+  }
+
+  // Fine organic grass thatch strokes & tiny limestone pebbles
+  for (let i = 0; i < 3600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 3 + rand() * 8;
+    const ang = rand() * Math.PI * 2;
+    const bright = rand() > 0.45 ? 220 : 120;
+    ctx.strokeStyle = `rgba(${bright}, ${bright - 4}, ${bright - 14}, 0.28)`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+
+    hCtx.fillStyle = rand() > 0.5 ? 'rgba(200,200,200,0.35)' : 'rgba(70,70,70,0.35)';
+    hCtx.fillRect(x, y, 2, 2);
+  }
+
+  const map = new THREE.CanvasTexture(cCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(28, 28);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  return {
+    map,
+    normalMap: heightToNormal(hCanvas, 2.2, 28, 28),
+  };
+}
+
+/**
+ * Creates a realistic alpha-cutout foliage branch cluster texture (painted with hundreds of organic leaves & twigs).
+ */
+function createLeafClusterTexture(variant: 'oak' | 'poplar'): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const rand = seededRand(4049);
+  const rand = seededRand(variant === 'oak' ? 1901 : 2902);
 
-  ctx.fillStyle = '#dcdcdc';
-  ctx.fillRect(0, 0, size, size);
+  ctx.clearRect(0, 0, size, size);
 
-  for (let i = 0; i < 4200; i++) {
-    const v = 165 + (rand() - 0.5) * 85;
-    ctx.fillStyle = `rgb(${v | 0}, ${v | 0}, ${v | 0})`;
-    ctx.fillRect(rand() * size, rand() * size, 1 + rand() * 3, 1 + rand() * 3);
+  // Fine branching dark twigs radiating from center
+  ctx.strokeStyle = '#3f3021';
+  ctx.lineCap = 'round';
+  for (let b = 0; b < 9; b++) {
+    const a = (b / 9) * Math.PI * 2 + (rand() - 0.5) * 0.4;
+    const len = 55 + rand() * 48;
+    ctx.lineWidth = 2.5 + rand() * 2;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5, size * 0.52);
+    ctx.quadraticCurveTo(
+      size * 0.5 + Math.cos(a + 0.25) * len * 0.5,
+      size * 0.52 + Math.sin(a + 0.25) * len * 0.5,
+      size * 0.5 + Math.cos(a) * len,
+      size * 0.52 + Math.sin(a) * len
+    );
+    ctx.stroke();
+  }
+
+  // Hundreds of organic individual leaves (shadow layer -> midtone -> sunlit tips)
+  const leafCount = variant === 'oak' ? 260 : 210;
+  for (let i = 0; i < leafCount; i++) {
+    const dist = Math.pow(rand(), 0.65) * 102;
+    const ang = rand() * Math.PI * 2;
+    const lx = size * 0.5 + Math.cos(ang) * dist;
+    const ly = size * 0.5 + Math.sin(ang) * dist;
+    const rx = (variant === 'oak' ? 7 : 6) + rand() * 7;
+    const ry = (variant === 'oak' ? 4.5 : 5.5) + rand() * 4;
+
+    const sunBias = (size - ly) / size; // brighter near top
+    let r: number, g: number, b: number;
+    if (variant === 'oak') {
+      // Castilian holm oak (encina): deep olive-sage green
+      r = 58 + sunBias * 38 + (rand() - 0.5) * 24;
+      g = 76 + sunBias * 44 + (rand() - 0.5) * 26;
+      b = 42 + sunBias * 20 + (rand() - 0.5) * 16;
+    } else {
+      // Riparian poplar (chopo): lighter warm spring/autumn-tinted green
+      r = 92 + sunBias * 56 + (rand() - 0.5) * 32;
+      g = 114 + sunBias * 52 + (rand() - 0.5) * 30;
+      b = 52 + sunBias * 24 + (rand() - 0.5) * 18;
+    }
+
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(rand() * Math.PI * 2);
+    ctx.fillStyle = `rgb(${Math.min(220, Math.max(25, r)) | 0}, ${Math.min(220, Math.max(30, g)) | 0}, ${Math.min(180, Math.max(18, b)) | 0})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(36, 36);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 /**
- * Creates an animated custom GLSL water shader for the Río Jarama
- * with flowing directional ripples, Fresnel sky reflections, and sun specular glints.
+ * Creates an alpha-cutout wild Castilian grass & rosemary tuft texture (replaces artificial cones!).
+ */
+function createGrassTuftTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(6123);
+
+  ctx.clearRect(0, 0, size, size);
+
+  const blades = 52;
+  for (let i = 0; i < blades; i++) {
+    const baseX = 48 + rand() * 160;
+    const h = 85 + rand() * 145;
+    const lean = (rand() - 0.5) * 78;
+    const isDry = rand() > 0.58;
+
+    const grad = ctx.createLinearGradient(baseX, size, baseX + lean, size - h);
+    if (isDry) {
+      grad.addColorStop(0, '#5a5634');
+      grad.addColorStop(0.6, '#96874e');
+      grad.addColorStop(1, '#c4b172');
+    } else {
+      grad.addColorStop(0, '#3a4a26');
+      grad.addColorStop(0.6, '#62783c');
+      grad.addColorStop(1, '#8ea354');
+    }
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2.4 + rand() * 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(baseX, size);
+    ctx.quadraticCurveTo(baseX + lean * 0.35, size - h * 0.55, baseX + lean, size - h);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Builds a crossed X-shaped double-quad BufferGeometry for realistic grass tufts & foliage cards.
+ */
+function createCrossedQuadGeometry(width: number, height: number, yOffset = 0): THREE.BufferGeometry {
+  const hw = width * 0.5;
+  const y0 = yOffset;
+  const y1 = yOffset + height;
+  const positions = new Float32Array([
+    // Quad 1 (along X)
+    -hw, y0, 0, hw, y0, 0, hw, y1, 0,
+    -hw, y0, 0, hw, y1, 0, -hw, y1, 0,
+    // Quad 2 (along Z)
+    0, y0, -hw, 0, y0, hw, 0, y1, hw,
+    0, y0, -hw, 0, y1, hw, 0, y1, -hw,
+  ]);
+  const uvs = new Float32Array([
+    0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1,
+    0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Animated custom GLSL water shader for the Río Jarama.
  */
 function createJaramaRiver(): {
   mesh: THREE.Mesh;
@@ -144,7 +373,6 @@ function createJaramaRiver(): {
 
       void main() {
         vec2 p = vWorldPos.xz;
-        // Multi-directional flowing river ripples
         float r1 = sin(p.x * 1.6 + uTime * 2.1 + sin(p.y * 0.8)) * 0.5;
         float r2 = cos(p.y * 2.2 - uTime * 1.7 + p.x * 0.9) * 0.5;
         float r3 = sin((p.x + p.y) * 3.1 + uTime * 2.9) * 0.25;
@@ -152,19 +380,16 @@ function createJaramaRiver(): {
         vec3 normal = normalize(vec3((r1 + r3) * 0.14, 1.0, (r2 - r3) * 0.14));
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
 
-        // Fresnel reflection
         float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.2);
         fresnel = clamp(0.14 + fresnel * 0.78, 0.0, 0.92);
 
-        // Sun specular shimmer
         vec3 halfVec = normalize(uSunDir + viewDir);
         float spec = pow(max(dot(normal, halfVec), 0.0), 96.0) * 1.35;
 
         vec3 shallow = uWaterDeep * 1.35 + vec3(0.05, 0.08, 0.04);
         vec3 col = mix(shallow, uSkyColor, fresnel) + uSunColor * spec;
 
-        // Soft shoreline transparency fade
-        float edgeFade = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+        float edgeFade = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
         gl_FragColor = vec4(col, clamp(0.86 * edgeFade + 0.12, 0.0, 0.94));
       }
     `,
@@ -177,9 +402,6 @@ function createJaramaRiver(): {
   return { mesh, uniforms };
 }
 
-/**
- * Builds a flock of animated soaring birds (vencejos / aves serranas) circling high over the monastery.
- */
 function createSoaringBirds(): {
   group: THREE.Group;
   update: (elapsed: number) => void;
@@ -229,9 +451,9 @@ function createSoaringBirds(): {
       root: bRoot,
       leftWing,
       rightWing,
-      radiusX: 22 + rand() * 34,
-      radiusZ: 18 + rand() * 28,
-      height: 19 + rand() * 14,
+      radiusX: 24 + rand() * 36,
+      radiusZ: 20 + rand() * 30,
+      height: 20 + rand() * 14,
       speed: 0.14 + rand() * 0.12,
       phase: rand() * Math.PI * 2,
       flapSpeed: 5.5 + rand() * 3.5,
@@ -251,7 +473,6 @@ function createSoaringBirds(): {
       b.root.position.set(x, y, z);
       b.root.lookAt(nx, y, nz);
 
-      // Periodic glide + flap
       const glide = Math.sin(elapsed * 0.9 + b.phase) > 0.15 ? 1 : 0.18;
       const flap = Math.sin(elapsed * b.flapSpeed + b.phase) * 0.55 * glide;
       b.leftWing.rotation.z = flap;
@@ -262,14 +483,11 @@ function createSoaringBirds(): {
   return { group, update };
 }
 
-/**
- * Floating golden atmospheric dust motes / sunlit pollen around the monastery ruins & portal.
- */
 function createSunlitMotes(): {
   points: THREE.Points;
   update: (elapsed: number) => void;
 } {
-  const count = 260;
+  const count = 240;
   const positions = new Float32Array(count * 3);
   const phases = new Float32Array(count);
   const rand = seededRand(5150);
@@ -286,9 +504,9 @@ function createSunlitMotes(): {
 
   const mat = new THREE.PointsMaterial({
     color: '#ffe9b8',
-    size: 0.11,
+    size: 0.1,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.38,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -299,8 +517,8 @@ function createSunlitMotes(): {
     const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < count; i++) {
       const ph = phases[i];
-      pos.setY(i, pos.getY(i) + Math.sin(elapsed * 0.6 + ph) * 0.0028);
-      pos.setX(i, pos.getX(i) + Math.cos(elapsed * 0.4 + ph) * 0.0022);
+      pos.setY(i, pos.getY(i) + Math.sin(elapsed * 0.6 + ph) * 0.0025);
+      pos.setX(i, pos.getX(i) + Math.cos(elapsed * 0.4 + ph) * 0.002);
     }
     pos.needsUpdate = true;
   };
@@ -330,51 +548,67 @@ export function createValleyEnvironment(
   pmremGenerator.compileEquirectangularShader();
   let envRT: THREE.WebGLRenderTarget | null = null;
 
-  // 2. High-Resolution Real Georeferenced Retiendas Valley Terrain (440m x 440m)
+  // 2. Real Georeferenced Retiendas Valley Terrain (440m x 440m) with Slope-Aware PBR Coloring + Normal Map
   const size = 440;
   const segs = 180;
   const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
 
   const pos = terrainGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    pos.setY(i, terrainHeight(x, z));
+  }
+  terrainGeo.computeVertexNormals();
+
+  const normals = terrainGeo.attributes.normal;
   const colors: number[] = [];
-  const cMeadow = new THREE.Color('#64723e');
-  const cDryGrass = new THREE.Color('#9c8b5c');
-  const cRiverbank = new THREE.Color('#425c30');
-  const cPebble = new THREE.Color('#8e8575');
-  const cRock = new THREE.Color('#736c60');
-  const cPath = new THREE.Color('#b6a584');
+  const cMeadow = new THREE.Color('#667340');
+  const cDryGrass = new THREE.Color('#9e8c5d');
+  const cRiverbank = new THREE.Color('#425930');
+  const cPebble = new THREE.Color('#8c8272');
+  const cLimestoneRock = new THREE.Color('#857b6c');
+  const cPath = new THREE.Color('#b09d7c');
   const temp = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
+    const y = pos.getY(i);
     const z = pos.getZ(i);
-    const y = terrainHeight(x, z);
-    pos.setY(i, y);
+    const slope = 1 - normals.getY(i); // 0 = flat, higher = steep canyon wall
 
-    const pathCenterX = Math.sin(z * 0.065) * 4.2;
-    const onPath = Math.abs(x - pathCenterX) < 2.4 && z > 14 && z < 88;
-    if (onPath) {
-      temp.copy(cPath);
-    } else if (y < -2.2) {
+    const pathCenterX = Math.sin(z * 0.055) * 4.6;
+    const distPath = Math.abs(x - pathCenterX);
+    const pathFactor =
+      z > 14 && z < 110 ? Math.max(0, 1 - Math.max(0, distPath - 1.6) / 2.2) : 0;
+
+    if (y < -2.6) {
       temp.copy(cPebble);
-    } else if (y < -1.1) {
+    } else if (y < -1.3) {
       temp.copy(cRiverbank);
-    } else if (y > 9.5) {
-      temp.copy(cRock).lerp(cDryGrass, 0.32);
     } else {
-      const blend = 0.5 + 0.5 * Math.sin(x * 0.075) * Math.cos(z * 0.075);
-      temp.copy(cMeadow).lerp(cDryGrass, blend * 0.5);
+      const noise = 0.5 + 0.5 * Math.sin(x * 0.06 + Math.cos(z * 0.04)) * Math.cos(z * 0.055);
+      temp.copy(cMeadow).lerp(cDryGrass, noise * 0.58);
+      // Expose rocky Guadalajara limestone & slate on steeper Hoz del Jarama canyon slopes
+      const rockBlend = Math.min(1, Math.max(0, (slope - 0.04) * 5.5 + Math.max(0, y - 14) * 0.025));
+      temp.lerp(cLimestoneRock, rockBlend * 0.85);
+    }
+
+    if (pathFactor > 0) {
+      temp.lerp(cPath, pathFactor * 0.85);
     }
     colors.push(temp.r, temp.g, temp.b);
   }
 
   terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  terrainGeo.computeVertexNormals();
+  const terrainPBR = createTerrainPBRTextures();
 
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    map: createTerrainDetailTexture(),
+    map: terrainPBR.map,
+    normalMap: terrainPBR.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughness: 0.96,
     metalness: 0.0,
   });
@@ -382,171 +616,225 @@ export function createValleyEnvironment(
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // 3. Dry-Stone Retaining Walls (Muros de piedra seca) lining the approach path
-  const dryStoneMat = new THREE.MeshStandardMaterial({ color: '#8f8572', roughness: 0.96 });
-  for (let z = 19; z <= 48; z += 3.2) {
-    const pathX = Math.sin(z * 0.065) * 4.2;
-    for (const side of [-1, 1]) {
-      const wx = pathX + side * 3.4;
-      const wy = terrainHeight(wx, z);
-      const wallSeg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, 3.0), dryStoneMat);
-      wallSeg.position.set(wx, wy + 0.35, z);
-      wallSeg.rotation.y = Math.cos(z * 0.065) * 0.25;
-      wallSeg.castShadow = true;
-      wallSeg.receiveShadow = true;
-      group.add(wallSeg);
-    }
-  }
-
-  // 4. Animated Río Jarama Shader Water
+  // 3. Animated Río Jarama Shader Water
   const river = createJaramaRiver();
   group.add(river.mesh);
 
-  // 5. Realistic Multi-Cluster Botanical Vegetation (Chopos, Encinas & Cipreses)
+  // 4. Photorealistic Multi-Card Alpha-Cutout Trees (Encinas castellanas & Chopos ribereños — ZERO low-poly balls!)
   const rand = seededRand(7711);
-  const treeCount = 175;
-  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.28, 3.6, 7);
-  trunkGeo.translate(0, 1.8, 0);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4f3d2d', roughness: 0.94 });
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  const oakCount = 115;
+  const poplarCount = 75;
+  const totalTrees = oakCount + poplarCount;
+
+  // Tapered organic bark trunk
+  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.28, 3.8, 7);
+  trunkGeo.translate(0, 1.9, 0);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4c3b2c', roughness: 0.95 });
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, totalTrees);
   trunks.castShadow = true;
   trunks.receiveShadow = true;
 
-  // 3 foliage lobes per tree for organic multi-cluster canopies (3 * treeCount instances)
-  const lobeGeo = new THREE.IcosahedronGeometry(1.75, 1);
-  const lobeMat = new THREE.MeshStandardMaterial({ color: '#496135', roughness: 0.92 });
-  const canopies = new THREE.InstancedMesh(lobeGeo, lobeMat, treeCount * 3);
-  canopies.castShadow = true;
-  canopies.receiveShadow = true;
+  // Alpha-cutout leaf cluster cards (5 crossed-quad clusters per tree = lush dappled foliage!)
+  const clustersPerTree = 5;
+  const cardGeo = createCrossedQuadGeometry(3.6, 3.4, -1.7);
+
+  const oakLeafMat = new THREE.MeshStandardMaterial({
+    map: createLeafClusterTexture('oak'),
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.9,
+  });
+  const poplarLeafMat = new THREE.MeshStandardMaterial({
+    map: createLeafClusterTexture('poplar'),
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.88,
+  });
+
+  const oakCanopies = new THREE.InstancedMesh(cardGeo, oakLeafMat, oakCount * clustersPerTree);
+  oakCanopies.castShadow = true;
+  oakCanopies.receiveShadow = true;
+
+  const poplarCanopies = new THREE.InstancedMesh(cardGeo, poplarLeafMat, poplarCount * clustersPerTree);
+  poplarCanopies.castShadow = true;
+  poplarCanopies.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const cCol = new THREE.Color();
-  let placed = 0;
+  let oakIdx = 0;
+  let poplarIdx = 0;
+  let trunkIdx = 0;
 
-  while (placed < treeCount) {
-    const x = (rand() - 0.5) * 250;
-    const z = (rand() - 0.5) * 250;
+  let attempts = 0;
+  while ((oakIdx < oakCount || poplarIdx < poplarCount) && attempts < 4000) {
+    attempts++;
+    const x = (rand() - 0.5) * 340;
+    const z = (rand() - 0.5) * 340;
 
-    // Keep monastery footprint & approach road clear
-    if (x > -34 && x < 24 && z > -35 && z < 24) continue;
-    const pathX = Math.sin(z * 0.065) * 4.2;
-    if (Math.abs(x - pathX) < 5.5 && z > 12 && z < 85) continue;
+    // Keep monastery terrace & dirt approach path completely clear
+    if (x > -34 && x < 24 && z > -35 && z < 23) continue;
+    const pathX = Math.sin(z * 0.055) * 4.6;
+    if (Math.abs(x - pathX) < 6.0 && z > 12 && z < 110) continue;
 
     const y = terrainHeight(x, z);
-    if (y < -2.1) continue;
+    if (y < -2.4) continue;
 
-    const isRiparian = z < -32 && z > -74;
-    const baseScale = isRiparian ? 0.72 + rand() * 0.45 : 0.9 + rand() * 0.65;
-    const heightScale = isRiparian ? 1.85 + rand() * 1.15 : 0.95 + rand() * 0.55;
+    const isRiparianZone = z < -32 && z > -85;
+    const makePoplar = isRiparianZone && poplarIdx < poplarCount;
+    const makeOak = !isRiparianZone && oakIdx < oakCount;
+    if (!makePoplar && !makeOak) continue;
+
+    const baseScale = makePoplar ? 0.85 + rand() * 0.5 : 0.9 + rand() * 0.65;
+    const heightScale = makePoplar ? 1.75 + rand() * 1.15 : 0.85 + rand() * 0.5;
 
     // Trunk
-    dummy.position.set(x, y - 0.15, z);
-    dummy.rotation.set((rand() - 0.5) * 0.08, rand() * Math.PI * 2, (rand() - 0.5) * 0.08);
+    dummy.position.set(x, y - 0.25, z);
+    dummy.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI * 2, (rand() - 0.5) * 0.1);
     dummy.scale.set(baseScale * 0.85, heightScale, baseScale * 0.85);
     dummy.updateMatrix();
-    trunks.setMatrixAt(placed, dummy.matrix);
+    trunks.setMatrixAt(trunkIdx++, dummy.matrix);
 
-    // 3 organic canopy clusters per tree
-    const canopyY = y + 3.4 * heightScale;
-    const offsets: [number, number, number, number][] = isRiparian
-      ? [
-          [0, 0.8, 0, 1.05],
-          [0.35, -0.6, 0.3, 0.92],
-          [-0.3, 2.2, -0.25, 0.78],
-        ]
-      : [
-          [0, 0.6, 0, 1.25],
-          [1.25, -0.15, 0.65, 1.0],
-          [-1.15, -0.1, -0.7, 0.96],
-        ];
+    const topY = y + 3.4 * heightScale;
+    const targetMesh = makePoplar ? poplarCanopies : oakCanopies;
+    const slotBase = (makePoplar ? poplarIdx++ : oakIdx++) * clustersPerTree;
 
-    for (let k = 0; k < 3; k++) {
-      const [ox, oy, oz, sc] = offsets[k];
-      dummy.position.set(x + ox * baseScale, canopyY + oy * baseScale, z + oz * baseScale);
-      dummy.rotation.set(rand() * 2, rand() * 2, rand() * 2);
+    for (let k = 0; k < clustersPerTree; k++) {
+      const ang = (k / clustersPerTree) * Math.PI * 2 + rand() * 0.6;
+      const spread = k === 0 ? 0 : (makePoplar ? 0.65 : 1.55) * baseScale;
+      const yShift = makePoplar
+        ? (k - 1.5) * 1.35 * baseScale
+        : (k === 0 ? 0.95 : (rand() - 0.4) * 0.85) * baseScale;
+
+      dummy.position.set(
+        x + Math.cos(ang) * spread,
+        topY + yShift,
+        z + Math.sin(ang) * spread
+      );
+      dummy.rotation.set(
+        (rand() - 0.5) * 0.35,
+        rand() * Math.PI * 2,
+        (rand() - 0.5) * 0.35
+      );
+      const cs = baseScale * (k === 0 ? 1.18 : 0.82 + rand() * 0.38);
       dummy.scale.set(
-        baseScale * sc * (isRiparian ? 0.75 : 1.18),
-        baseScale * sc * (isRiparian ? 1.35 : 0.88),
-        baseScale * sc * (isRiparian ? 0.75 : 1.18)
+        cs * (makePoplar ? 0.82 : 1.15),
+        cs * (makePoplar ? 1.32 : 0.88),
+        cs * (makePoplar ? 0.82 : 1.15)
       );
       dummy.updateMatrix();
-      const idx = placed * 3 + k;
-      canopies.setMatrixAt(idx, dummy.matrix);
+      targetMesh.setMatrixAt(slotBase + k, dummy.matrix);
 
-      if (isRiparian) {
-        cCol.set('#678542').offsetHSL((rand() - 0.5) * 0.04, 0, (rand() - 0.5) * 0.09);
-      } else {
-        cCol.set('#384e2b').offsetHSL((rand() - 0.5) * 0.03, 0, (rand() - 0.5) * 0.08);
-      }
-      canopies.setColorAt(idx, cCol);
+      cCol.set('#ffffff').offsetHSL((rand() - 0.5) * 0.03, 0, (rand() - 0.5) * 0.12);
+      targetMesh.setColorAt(slotBase + k, cCol);
     }
-    placed++;
   }
-  group.add(trunks, canopies);
+  group.add(trunks, oakCanopies, poplarCanopies);
 
-  // 6. Instanced Wild Grass Tufts & Mediterranean Scrub (Jaras/Romero) with Wind Sway
-  const grassCount = 1200;
-  const grassGeo = new THREE.ConeGeometry(0.16, 0.65, 4);
-  grassGeo.translate(0, 0.32, 0);
+  // 5. Realistic Alpha-Cutout Wild Castilian Grass Tufts (Crossed-Plane Grass Blades — ZERO CONES!)
+  const grassCount = 1600;
+  const grassGeo = createCrossedQuadGeometry(0.95, 0.72, 0);
   const grassMat = new THREE.MeshStandardMaterial({
-    color: '#798548',
-    roughness: 0.95,
+    map: createGrassTuftTexture(),
+    alphaTest: 0.36,
+    side: THREE.DoubleSide,
+    roughness: 0.94,
   });
   const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
   grassMesh.receiveShadow = true;
 
   let gPlaced = 0;
-  while (gPlaced < grassCount) {
-    const gx = (rand() - 0.5) * 115;
-    const gz = (rand() - 0.5) * 115;
-    // Avoid solid interior floor of the church
-    if (gx > -25.5 && gx < 14.5 && gz > -14 && gz < 14) continue;
-    const gy = terrainHeight(gx, gz);
-    if (gy < -2.1) continue;
+  let gAttempts = 0;
+  while (gPlaced < grassCount && gAttempts < 6000) {
+    gAttempts++;
+    const gx = (rand() - 0.5) * 155;
+    const gz = (rand() - 0.5) * 155;
 
-    dummy.position.set(gx, gy - 0.04, gz);
-    dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25);
-    const gs = 0.65 + rand() * 1.15;
-    dummy.scale.set(gs * 1.3, gs, gs * 1.3);
+    // Strictly exclude monastery interior, cloister, AND the dirt approach road!
+    if (gx > -26.5 && gx < 15.5 && gz > -27.5 && gz < 15.0) continue;
+    const pathX = Math.sin(gz * 0.055) * 4.6;
+    if (gz > 13 && gz < 110 && Math.abs(gx - pathX) < 4.2) continue;
+
+    const gy = terrainHeight(gx, gz);
+    if (gy < -2.4) continue;
+
+    dummy.position.set(gx, gy - 0.05, gz);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const gs = 0.65 + rand() * 0.95;
+    dummy.scale.set(gs, gs * (0.75 + rand() * 0.5), gs);
     dummy.updateMatrix();
     grassMesh.setMatrixAt(gPlaced, dummy.matrix);
 
-    cCol.set(rand() > 0.35 ? '#758246' : '#9c8c54').offsetHSL(0, 0, (rand() - 0.5) * 0.1);
+    cCol.set('#ffffff').offsetHSL((rand() - 0.5) * 0.04, 0, (rand() - 0.5) * 0.14);
     grassMesh.setColorAt(gPlaced, cCol);
     gPlaced++;
   }
+  grassMesh.count = gPlaced;
   group.add(grassMesh);
 
-  // 7. Weathered Limestone Boulders around the valley slopes & approach
-  const rockGeo = new THREE.DodecahedronGeometry(0.95, 0);
-  const rockMat = new THREE.MeshStandardMaterial({ color: '#8a8272', roughness: 0.95 });
-  const rockCount = 55;
+  // 6. Natural Weathered Limestone Boulders & Outcrops (replaces boxy Lego walls!)
+  const rockGeo = new THREE.DodecahedronGeometry(1.0, 1);
+  // Organic vertex displacement on rock geometry
+  const rPos = rockGeo.attributes.position;
+  for (let i = 0; i < rPos.count; i++) {
+    const vx = rPos.getX(i);
+    const vy = rPos.getY(i);
+    const vz = rPos.getZ(i);
+    const disp = 0.82 + 0.28 * Math.sin(vx * 3.1 + vy * 2.7) * Math.cos(vz * 3.4);
+    rPos.setXYZ(i, vx * disp, vy * disp * 0.72, vz * disp);
+  }
+  rockGeo.computeVertexNormals();
+
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: '#918776',
+    map: terrainPBR.map,
+    normalMap: terrainPBR.normalMap,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.95,
+  });
+
+  const rockCount = 110;
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
   rocks.castShadow = true;
   rocks.receiveShadow = true;
+
   let rPlaced = 0;
-  while (rPlaced < rockCount) {
-    const rx = (rand() - 0.5) * 150;
-    const rz = (rand() - 0.5) * 150;
-    if (rx > -30 && rx < 20 && rz > -30 && rz < 20) continue;
-    const ry = terrainHeight(rx, rz);
-    dummy.position.set(rx, ry + 0.1, rz);
-    dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
-    dummy.scale.set(0.6 + rand() * 1.6, 0.4 + rand() * 0.8, 0.6 + rand() * 1.5);
-    dummy.updateMatrix();
-    rocks.setMatrixAt(rPlaced, dummy.matrix);
-    rPlaced++;
+  // Natural rustic limestone border boulders nestled along the dirt approach path edges
+  for (let z = 18; z <= 58 && rPlaced < 36; z += 4.2) {
+    const pathX = Math.sin(z * 0.055) * 4.6;
+    for (const side of [-1, 1]) {
+      if (rand() < 0.25) continue;
+      const rx = pathX + side * (3.6 + rand() * 1.1);
+      const ry = terrainHeight(rx, z);
+      dummy.position.set(rx, ry + 0.05, z);
+      dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      dummy.scale.set(0.45 + rand() * 0.55, 0.35 + rand() * 0.35, 0.5 + rand() * 0.65);
+      dummy.updateMatrix();
+      rocks.setMatrixAt(rPlaced++, dummy.matrix);
+    }
   }
+  // Larger limestone crags scattered on the surrounding Jarama valley slopes
+  while (rPlaced < rockCount) {
+    const rx = (rand() - 0.5) * 220;
+    const rz = (rand() - 0.5) * 220;
+    if (rx > -32 && rx < 22 && rz > -32 && rz < 22) continue;
+    const ry = terrainHeight(rx, rz);
+    dummy.position.set(rx, ry + 0.15, rz);
+    dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    dummy.scale.set(0.8 + rand() * 2.2, 0.5 + rand() * 1.2, 0.8 + rand() * 2.0);
+    dummy.updateMatrix();
+    rocks.setMatrixAt(rPlaced++, dummy.matrix);
+  }
+  rocks.count = rPlaced;
   group.add(rocks);
 
-  // 8. Living Atmospheric Wildlife & Sunlit Motes
+  // 7. Living Atmospheric Wildlife & Sunlit Motes
   const birds = createSoaringBirds();
   group.add(birds.group);
 
   const motes = createSunlitMotes();
   group.add(motes.points);
 
-  // 9. High-Resolution Lighting System (4096x4096 Shadows!)
+  // 8. High-Resolution Lighting System (4096x4096 Shadows!)
   const hemiLight = new THREE.HemisphereLight('#c8dcf0', '#6b5e4a', 0.65);
   scene.add(hemiLight);
 
@@ -557,8 +845,8 @@ export function createValleyEnvironment(
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(4096, 4096);
   sunLight.shadow.camera.near = 6;
-  sunLight.shadow.camera.far = 170;
-  const d = 44;
+  sunLight.shadow.camera.far = 175;
+  const d = 46;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -567,7 +855,6 @@ export function createValleyEnvironment(
   sunLight.shadow.normalBias = 0.025;
   scene.add(sunLight);
 
-  // Warm monumental uplights for dusk/night visualization
   const monumentCoords: [number, number, number][] = [
     [0, 3.2, 16.5],
     [15.8, 3.2, 0],
@@ -582,7 +869,7 @@ export function createValleyEnvironment(
     return pt;
   });
 
-  const fog = new THREE.FogExp2('#cfd8e0', 0.0032);
+  const fog = new THREE.FogExp2('#cfd8e0', 0.0028);
   scene.fog = fog;
 
   const sunDirVec = new THREE.Vector3();
@@ -615,7 +902,7 @@ export function createValleyEnvironment(
       hemiLight.groundColor.set('#161411');
       ambientLight.intensity = 0.12;
       fog.color.set('#0c121e');
-      fog.density = 0.0052;
+      fog.density = 0.0046;
       river.uniforms.uSkyColor.value.set('#182438');
       river.uniforms.uSunColor.value.set('#7a9ad0');
       motes.points.visible = false;
@@ -624,8 +911,8 @@ export function createValleyEnvironment(
       sky.visible = true;
       scene.background = null;
       const warmth = 1 - Math.min(1, elevation * 1.55);
-      skyUniforms['turbidity'].value = 6.5 + warmth * 3.5;
-      skyUniforms['rayleigh'].value = 2.4 + warmth * 1.1;
+      skyUniforms['turbidity'].value = 6.2 + warmth * 3.4;
+      skyUniforms['rayleigh'].value = 2.3 + warmth * 1.1;
       sunLight.intensity = 1.85 + elevation * 1.25;
       sunLight.color.set('#ffb46b').lerp(new THREE.Color('#fff2da'), 1 - warmth);
       hemiLight.intensity = 0.58;
@@ -634,7 +921,7 @@ export function createValleyEnvironment(
       ambientLight.intensity = 0.2;
       const fogCol = new THREE.Color('#d99f79').lerp(new THREE.Color('#b6cce0'), 1 - warmth * 0.72);
       fog.color.copy(fogCol);
-      fog.density = 0.0036;
+      fog.density = 0.003;
       river.uniforms.uSkyColor.value.copy(fogCol);
       river.uniforms.uSunColor.value.copy(sunLight.color);
       motes.points.visible = true;
@@ -651,14 +938,13 @@ export function createValleyEnvironment(
       hemiLight.groundColor.set('#7c6e58');
       ambientLight.intensity = 0.22;
       fog.color.set('#c4d6e6');
-      fog.density = 0.0028;
+      fog.density = 0.0024;
       river.uniforms.uSkyColor.value.set('#8cb8e0');
       river.uniforms.uSunColor.value.set('#fff7eb');
       motes.points.visible = true;
       monumentLights.forEach((l) => (l.intensity = 0));
     }
 
-    // Bake realistic sky IBL environment map for physically-based reflections!
     if (sky.visible) {
       if (envRT) envRT.dispose();
       envRT = pmremGenerator.fromScene(sky as unknown as THREE.Scene, 0.04);
@@ -674,9 +960,10 @@ export function createValleyEnvironment(
     birds.update(elapsed);
     if (motes.points.visible) motes.update(elapsed);
 
-    // Subtle organic wind sway on trees & meadow grass
-    canopies.rotation.z = Math.sin(elapsed * 0.7) * 0.0045;
-    grassMesh.rotation.z = Math.sin(elapsed * 1.4) * 0.007;
+    // Subtle organic breeze on foliage & wild grass
+    oakCanopies.rotation.z = Math.sin(elapsed * 0.65) * 0.0035;
+    poplarCanopies.rotation.z = Math.sin(elapsed * 0.85 + 0.5) * 0.0045;
+    grassMesh.rotation.z = Math.sin(elapsed * 1.45) * 0.006;
   };
 
   updateTimeOfDay(16.5);
