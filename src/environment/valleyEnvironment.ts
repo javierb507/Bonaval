@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import retiendasDem from './retiendasDem.json';
 
 export interface ValleyEnvironment {
   group: THREE.Group;
@@ -19,28 +20,53 @@ function seededRand(seed: number): () => number {
   };
 }
 
+/**
+ * Bilinear interpolation over the real georeferenced DEM of Retiendas / Hoz del Río Jarama
+ * (33x33 grid covering 480m x 480m centered at 40.96722°N, -3.28278°W, base 878.8 m a.s.l.).
+ */
+function sampleRealDem(x: number, z: number): number {
+  const n = retiendasDem.gridSize;
+  const half = retiendasDem.extentMeters * 0.5;
+  const u = Math.max(0, Math.min(1, (x + half) / retiendasDem.extentMeters));
+  const v = Math.max(0, Math.min(1, (z + half) / retiendasDem.extentMeters));
+
+  const fx = u * (n - 1);
+  const fz = v * (n - 1);
+  const ix0 = Math.min(n - 2, Math.floor(fx));
+  const iz0 = Math.min(n - 2, Math.floor(fz));
+  const tx = fx - ix0;
+  const tz = fz - iz0;
+
+  const h = retiendasDem.heights;
+  const h00 = h[iz0 * n + ix0];
+  const h10 = h[iz0 * n + (ix0 + 1)];
+  const h01 = h[(iz0 + 1) * n + ix0];
+  const h11 = h[(iz0 + 1) * n + (ix0 + 1)];
+
+  const top = h00 * (1 - tx) + h10 * tx;
+  const bot = h01 * (1 - tx) + h11 * tx;
+  return top * (1 - tz) + bot * tz;
+}
+
 export function terrainHeight(x: number, z: number): number {
-  // Flat terraced plateau around the monastery & cloister (-30..20, -31..19)
-  const dx = Math.max(0, Math.abs(x + 4.5) - 27);
-  const dz = Math.max(0, Math.abs(z + 5.5) - 24);
+  // Flat terraced monastic plateau around the church & cloister (-28..18, -29..18)
+  const dx = Math.max(0, Math.abs(x + 4.5) - 26);
+  const dz = Math.max(0, Math.abs(z + 5.5) - 23);
   const distFromPlateau = Math.hypot(dx, dz);
 
-  // Winding Río Jarama channel along the north valley floor
-  const riverCenterZ = -52 + Math.sin(x * 0.022) * 14 + Math.cos(x * 0.011) * 6;
+  // Smooth blend from the flat monastic terrace (Y = -0.54, 878.8m a.s.l.) into the REAL Retiendas DEM
+  const blend = Math.min(1, Math.pow(distFromPlateau / 26, 1.35));
+  const realRelY = sampleRealDem(x, z);
+
+  // Subtle natural rocky micro-relief so the 15m DEM feels crisp at close range
+  const micro = (Math.sin(x * 0.14 + z * 0.11) * 0.45 + Math.cos(x * 0.27 - z * 0.22) * 0.22) * blend;
+
+  // Gentle Jarama river gorge carving along the lower northern valley floor
+  const riverCenterZ = -56 + Math.sin(x * 0.02) * 14;
   const distToRiver = Math.abs(z - riverCenterZ);
-  const riverCarve = Math.exp(-Math.pow(distToRiver / 13.5, 2)) * -4.2;
+  const riverCarve = distFromPlateau > 8 ? Math.exp(-Math.pow(distToRiver / 14, 2)) * -3.8 : 0;
 
-  // Rolling Sierra Norte de Guadalajara hills & slate ridges in the distance
-  const hillMask = Math.min(1, Math.pow(distFromPlateau / 36, 1.45));
-  const hills =
-    (Math.sin(x * 0.02 + 0.5) * Math.cos(z * 0.018) * 16 +
-      Math.sin(x * 0.045 - z * 0.032) * 7.2 +
-      Math.cos(x * 0.08 + z * 0.07) * 2.4 +
-      Math.max(0, z - 34) * 0.34 +
-      Math.max(0, -z - 72) * 0.42) *
-    hillMask;
-
-  return -0.54 + hills + (distFromPlateau > 5 ? riverCarve : 0);
+  return -0.54 + (realRelY * 0.85 + micro) * blend + riverCarve;
 }
 
 function createTerrainDetailTexture(): THREE.CanvasTexture {
@@ -144,10 +170,10 @@ function createJaramaRiver(): {
     `,
   });
 
-  const geo = new THREE.PlaneGeometry(310, 48, 96, 20);
+  const geo = new THREE.PlaneGeometry(420, 56, 110, 22);
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, -2.35, -52);
+  mesh.position.set(0, -3.1, -58);
   return { mesh, uniforms };
 }
 
@@ -304,9 +330,9 @@ export function createValleyEnvironment(
   pmremGenerator.compileEquirectangularShader();
   let envRT: THREE.WebGLRenderTarget | null = null;
 
-  // 2. High-Resolution Sculpted Valley Terrain with Micro-Detail & Vertex Colors
-  const size = 320;
-  const segs = 150;
+  // 2. High-Resolution Real Georeferenced Retiendas Valley Terrain (440m x 440m)
+  const size = 440;
+  const segs = 180;
   const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
 

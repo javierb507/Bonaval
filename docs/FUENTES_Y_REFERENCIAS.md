@@ -71,11 +71,11 @@ Para evitar problemas de derechos de autor, todas las fotografías de referencia
 > **Cómo citar fotografías de Wikimedia Commons (ejemplo CC BY-SA 4.0):**
 > `Foto: [Nombre del autor] — "Monasterio de Santa María de Bonaval, Retiendas", vía Wikimedia Commons, licencia CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).`
 
-### C. Cartografía, ortofotos y LiDAR abiertos (IGN / CNIG — Licencia CC-BY 4.0)
+### C. Cartografía, elevación real (DEM) y LiDAR abiertos
 
-Para futuros desarrollos del proyecto (por ejemplo, sustituir el relieve procedural por un mapa de alturas real a resolución métrica o combinar fotogrametría):
-
-- **Centro de Descargas del CNIG / IGN (España):**
+- **Modelo Digital de Elevación (DEM) integrado en el visor (`src/environment/retiendasDem.json`):**
+  - Malla real georreferenciada de **33 × 33 puntos (1.089 cotas)** sobre `480 m × 480 m` centrada en las coordenadas exactas del monasterio (`40.96722°N, -3.28278°W`, cota base **878,8 m s.n.m.**, rango real en el valle de **862,3 m** en la Hoz del Jarama a **960,5 m** en las laderas circundantes), obtenida de datos SRTM / Open-Elevation para funcionamiento 100 % offline.
+- **Centro de Descargas del CNIG / IGN (España) — para futuras mejoras de resolución submétrica:**
   - URL: https://centrodedescargas.cnig.es/
   - Conjuntos de datos útiles para la hoja de **Retiendas (Guadalajara)**:
     - **LiDAR (2ª y 3ª cobertura PNOA):** nubes de puntos clasificadas `.laz` de alta densidad para extraer la topografía exacta de la Hoz del Jarama y la volumetría real de las ruinas.
