@@ -108,14 +108,24 @@ export function terrainHeight(x: number, z: number): number {
 }
 
 /**
- * Generates an organic multi-layered Castilian earth/meadow PBR texture + Sobel normal map.
+ * Generates a crisp, clean sunlit Castilian meadow grass PBR texture + Sobel normal map
+ * AND a clean warm limestone gravel esplanade texture for high-res close-up ground clarity.
  */
-function createTerrainPBRTextures(): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
+function createTerrainPBRTextures(): {
+  meadowMap: THREE.CanvasTexture;
+  gravelMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+} {
   const size = 512;
-  const cCanvas = document.createElement('canvas');
-  cCanvas.width = size;
-  cCanvas.height = size;
-  const ctx = cCanvas.getContext('2d')!;
+  const mCanvas = document.createElement('canvas');
+  mCanvas.width = size;
+  mCanvas.height = size;
+  const mCtx = mCanvas.getContext('2d')!;
+
+  const gCanvas = document.createElement('canvas');
+  gCanvas.width = size;
+  gCanvas.height = size;
+  const gCtx = gCanvas.getContext('2d')!;
 
   const hCanvas = document.createElement('canvas');
   hCanvas.width = size;
@@ -124,58 +134,66 @@ function createTerrainPBRTextures(): { map: THREE.CanvasTexture; normalMap: THRE
 
   const rand = seededRand(4049);
 
-  // Neutral warm organic base (tinted by terrain vertex colors)
-  ctx.fillStyle = '#cfcabd';
-  ctx.fillRect(0, 0, size, size);
+  // 1. Clean sunlit Castilian meadow grass base
+  mCtx.fillStyle = '#6f7e47';
+  mCtx.fillRect(0, 0, size, size);
   hCtx.fillStyle = '#808080';
   hCtx.fillRect(0, 0, size, size);
 
-  // Soft mottled earth & dry grass patches
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 320; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 8 + rand() * 30;
-    const shade = 165 + (rand() - 0.5) * 60;
-    ctx.fillStyle = `rgba(${(shade + 6) | 0}, ${shade | 0}, ${(shade - 10) | 0}, 0.22)`;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    const hv = 128 + (rand() - 0.5) * 70;
-    hCtx.fillStyle = `rgba(${hv | 0}, ${hv | 0}, ${hv | 0}, 0.28)`;
-    hCtx.beginPath();
-    hCtx.arc(x, y, r * 0.8, 0, Math.PI * 2);
-    hCtx.fill();
+    const r = 10 + rand() * 28;
+    const warm = rand() > 0.5;
+    mCtx.fillStyle = warm ? 'rgba(138, 134, 78, 0.16)' : 'rgba(84, 106, 56, 0.16)';
+    mCtx.beginPath();
+    mCtx.arc(x, y, r, 0, Math.PI * 2);
+    mCtx.fill();
   }
 
-  // Fine organic grass thatch strokes & tiny limestone pebbles
-  for (let i = 0; i < 3600; i++) {
+  for (let i = 0; i < 5200; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const len = 3 + rand() * 8;
+    const len = 3 + rand() * 7;
     const ang = rand() * Math.PI * 2;
-    const bright = rand() > 0.45 ? 220 : 120;
-    ctx.strokeStyle = `rgba(${bright}, ${bright - 4}, ${bright - 14}, 0.28)`;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-    ctx.stroke();
+    const isLight = rand() > 0.45;
+    mCtx.strokeStyle = isLight ? 'rgba(164, 174, 102, 0.34)' : 'rgba(72, 88, 44, 0.32)';
+    mCtx.lineWidth = 1.25;
+    mCtx.beginPath();
+    mCtx.moveTo(x, y);
+    mCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    mCtx.stroke();
 
-    hCtx.fillStyle = rand() > 0.5 ? 'rgba(200,200,200,0.35)' : 'rgba(70,70,70,0.35)';
+    hCtx.fillStyle = isLight ? 'rgba(195,195,195,0.3)' : 'rgba(85,85,85,0.3)';
     hCtx.fillRect(x, y, 2, 2);
   }
 
-  const map = new THREE.CanvasTexture(cCanvas);
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(28, 28);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  // 2. Clean warm ochre limestone gravel esplanade & path texture
+  gCtx.fillStyle = '#c8ba9d';
+  gCtx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 6500; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 1 + rand() * 3.2;
+    const v = 180 + (rand() - 0.5) * 52;
+    gCtx.fillStyle = `rgb(${(v + 12) | 0}, ${(v + 3) | 0}, ${(v - 14) | 0})`;
+    gCtx.fillRect(x, y, s, s);
+  }
+
+  const wrapTex = (canvas: HTMLCanvasElement, rep: number) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(rep, rep);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  };
 
   return {
-    map,
-    normalMap: heightToNormal(hCanvas, 2.2, 28, 28),
+    meadowMap: wrapTex(mCanvas, 44),
+    gravelMap: wrapTex(gCanvas, 36),
+    normalMap: heightToNormal(hCanvas, 1.35, 44, 44),
   };
 }
 
@@ -569,10 +587,67 @@ export function createValleyEnvironment(
   const terrainMat = new THREE.MeshStandardMaterial({
     map: orthoTex,
     normalMap: terrainPBR.normalMap,
-    normalScale: new THREE.Vector2(0.42, 0.42),
-    roughness: 0.94,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughness: 0.92,
     metalness: 0.0,
   });
+
+  // Hybrid AAA ground shader:
+  // - Crisp high-res Castilian meadow + clean ochre gravel esplanade & path around the monastery (erases blurry satellite roof smudges!)
+  // - Smoothly blends into the real georeferenced IGN PNOA satellite orthophoto across the surrounding Retiendas valley!
+  terrainMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uMeadowMap = { value: terrainPBR.meadowMap };
+    shader.uniforms.uGravelMap = { value: terrainPBR.gravelMap };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vTerrainWorldPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform sampler2D uMeadowMap;
+        uniform sampler2D uGravelMap;
+        varying vec3 vTerrainWorldPos;`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec2 wp = vTerrainWorldPos.xz;
+        vec3 meadowCol = texture2D(uMeadowMap, wp * 0.11).rgb;
+        vec3 gravelCol = texture2D(uGravelMap, wp * 0.14).rgb;
+
+        // Clean gravel esplanade around the monastery perimeter & winding path to the South Portal
+        vec2 mCenter = wp - vec2(-4.5, -3.5);
+        float esplanadeBox = max(abs(mCenter.x) - 25.5, abs(mCenter.y) - 23.0);
+        float esplanadeMask = 1.0 - smoothstep(-1.5, 4.5, esplanadeBox);
+
+        float pathX = sin(wp.y * 0.055) * 4.6;
+        float distPath = abs(wp.x - pathX);
+        float pathMask = (1.0 - smoothstep(1.8, 3.6, distPath)) * smoothstep(12.0, 18.0, wp.y) * (1.0 - smoothstep(85.0, 115.0, wp.y));
+        float gravelMask = clamp(max(esplanadeMask * 0.85, pathMask), 0.0, 1.0);
+
+        vec3 crispLocalGround = mix(meadowCol, gravelCol, gravelMask);
+
+        // Smooth transition from crisp local precinct (0..42m) into real IGN PNOA satellite valley (42..72m)
+        float distFromMonastery = length(mCenter);
+        float orthoBlend = smoothstep(38.0, 72.0, distFromMonastery);
+
+        // Gently lift & sharpen the distant PNOA satellite photo with high-frequency meadow detail
+        vec3 sharpenedOrtho = diffuseColor.rgb * 1.12 * mix(vec3(0.84), vec3(1.18), meadowCol);
+        diffuseColor.rgb = mix(crispLocalGround, sharpenedOrtho, orthoBlend);`
+      );
+  };
+
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
@@ -747,7 +822,7 @@ export function createValleyEnvironment(
 
   const rockMat = new THREE.MeshStandardMaterial({
     color: '#918776',
-    map: terrainPBR.map,
+    map: terrainPBR.gravelMap,
     normalMap: terrainPBR.normalMap,
     normalScale: new THREE.Vector2(1.1, 1.1),
     roughness: 0.95,

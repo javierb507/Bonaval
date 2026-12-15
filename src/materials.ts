@@ -437,30 +437,35 @@ function createFlagstoneTextures(): { map: THREE.CanvasTexture; normalMap: THREE
   const hCtx = heightCanvas.getContext('2d')!;
 
   const rand = seededRandom(3344);
-  ctx.fillStyle = '#544d41';
+  // Clean warm lime-mortar joints
+  ctx.fillStyle = '#8b8272';
   ctx.fillRect(0, 0, size, size);
-  hCtx.fillStyle = '#202020';
+  hCtx.fillStyle = '#303030';
   hCtx.fillRect(0, 0, size, size);
 
   const grid = 6;
   const step = size / grid;
   for (let r = 0; r < grid; r++) {
     for (let c = 0; c < grid; c++) {
-      const x = c * step + (r % 2 === 0 ? 0 : step * 0.35);
+      const x = c * step + (r % 2 === 0 ? 0 : step * 0.5);
       const y = r * step;
-      const v = 148 + (rand() - 0.5) * 30;
-      ctx.fillStyle = `rgb(${(v + 8) | 0}, ${v | 0}, ${(v - 14) | 0})`;
-      ctx.fillRect((x % size) + 2, y + 2, step - 4, step - 4);
-      hCtx.fillStyle = '#d4d4d4';
-      hCtx.fillRect((x % size) + 2, y + 2, step - 4, step - 4);
+      const v = 198 + (rand() - 0.5) * 22;
+      const drawSlab = (sx: number) => {
+        ctx.fillStyle = `rgb(${(v + 8) | 0}, ${(v + 2) | 0}, ${(v - 12) | 0})`;
+        ctx.fillRect(sx + 2, y + 2, step - 4, step - 4);
+        // Subtle natural stone grain
+        for (let k = 0; k < 18; k++) {
+          const gx = sx + 3 + rand() * (step - 8);
+          const gy = y + 3 + rand() * (step - 8);
+          ctx.fillStyle = rand() > 0.5 ? 'rgba(255,250,238,0.12)' : 'rgba(110,100,84,0.09)';
+          ctx.fillRect(gx, gy, 3 + rand() * 6, 2 + rand() * 4);
+        }
+        hCtx.fillStyle = '#dcdcdc';
+        hCtx.fillRect(sx + 2, y + 2, step - 4, step - 4);
+      };
+      drawSlab(x % size);
+      if (x + step > size) drawSlab(x - size);
     }
-  }
-
-  for (let i = 0; i < 95; i++) {
-    ctx.fillStyle = `rgba(84, 98, 58, ${0.15 + rand() * 0.16})`;
-    ctx.beginPath();
-    ctx.arc(rand() * size, rand() * size, 3 + rand() * 8, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   const map = new THREE.CanvasTexture(colorCanvas);
@@ -472,7 +477,7 @@ function createFlagstoneTextures(): { map: THREE.CanvasTexture; normalMap: THREE
 
   return {
     map,
-    normalMap: heightCanvasToNormalTexture(heightCanvas, 2.0, 8, 8),
+    normalMap: heightCanvasToNormalTexture(heightCanvas, 1.4, 8, 8),
   };
 }
 
