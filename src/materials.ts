@@ -83,13 +83,98 @@ function heightCanvasToNormalTexture(
   return tex;
 }
 
+/**
+ * Carves an authentic medieval Cistercian stonecutter mark (marca de cantero de Bonaval)
+ * into both the albedo canvas and the heightmap canvas (so the Sobel normalMap renders real chisel depth).
+ */
+function drawStonecutterMark(
+  ctx: CanvasRenderingContext2D,
+  hCtx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  s: number,
+  kind: number
+): void {
+  const strokeMark = (target: CanvasRenderingContext2D, color: string, width: number) => {
+    target.save();
+    target.strokeStyle = color;
+    target.lineWidth = width;
+    target.lineCap = 'round';
+    target.lineJoin = 'round';
+    target.beginPath();
+
+    switch (kind % 7) {
+      case 0: // Arrow / flecha de cantero
+        target.moveTo(cx, cy + s);
+        target.lineTo(cx, cy - s);
+        target.moveTo(cx - s * 0.55, cy - s * 0.35);
+        target.lineTo(cx, cy - s);
+        target.lineTo(cx + s * 0.55, cy - s * 0.35);
+        break;
+      case 1: // Hourglass / reloj de arena (doble triángulo)
+        target.moveTo(cx - s * 0.65, cy - s * 0.75);
+        target.lineTo(cx + s * 0.65, cy - s * 0.75);
+        target.lineTo(cx - s * 0.65, cy + s * 0.75);
+        target.lineTo(cx + s * 0.65, cy + s * 0.75);
+        target.closePath();
+        break;
+      case 2: // Cross potent / cruz patada cisterciense
+        target.moveTo(cx, cy - s * 0.85);
+        target.lineTo(cx, cy + s * 0.85);
+        target.moveTo(cx - s * 0.8, cy);
+        target.lineTo(cx + s * 0.8, cy);
+        target.moveTo(cx - s * 0.35, cy - s * 0.85);
+        target.lineTo(cx + s * 0.35, cy - s * 0.85);
+        break;
+      case 3: // Mason's square / escuadra + barra
+        target.moveTo(cx - s * 0.6, cy - s * 0.8);
+        target.lineTo(cx - s * 0.6, cy + s * 0.7);
+        target.lineTo(cx + s * 0.75, cy + s * 0.7);
+        target.moveTo(cx - s * 0.6, cy);
+        target.lineTo(cx + s * 0.35, cy - s * 0.5);
+        break;
+      case 4: // Delta / triángulo con ápice
+        target.moveTo(cx, cy - s * 0.85);
+        target.lineTo(cx + s * 0.75, cy + s * 0.65);
+        target.lineTo(cx - s * 0.75, cy + s * 0.65);
+        target.closePath();
+        break;
+      case 5: // Medieval M / zig-zag ligature
+        target.moveTo(cx - s * 0.75, cy + s * 0.65);
+        target.lineTo(cx - s * 0.45, cy - s * 0.7);
+        target.lineTo(cx, cy + s * 0.2);
+        target.lineTo(cx + s * 0.45, cy - s * 0.7);
+        target.lineTo(cx + s * 0.75, cy + s * 0.65);
+        break;
+      default: // Chi-Rho / P-bar mark
+        target.moveTo(cx - s * 0.25, cy + s * 0.85);
+        target.lineTo(cx - s * 0.25, cy - s * 0.85);
+        target.lineTo(cx + s * 0.55, cy - s * 0.45);
+        target.lineTo(cx - s * 0.25, cy - s * 0.05);
+        break;
+    }
+
+    target.stroke();
+    target.restore();
+  };
+
+  // Subtle darkened chisel groove on color map + deep carved groove on heightmap
+  strokeMark(ctx, 'rgba(62, 54, 42, 0.46)', 1.8);
+  strokeMark(hCtx, '#3a3a3a', 2.4);
+}
+
 function createAshlarTextures(
   seed: number,
   weathering: number,
   mossAmount: number,
   repeatX: number,
   repeatY: number
-): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+): {
+  map: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  aoMap: THREE.CanvasTexture;
+} {
   const size = 512;
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = size;
@@ -106,6 +191,11 @@ function createAshlarTextures(
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
+  const aoCanvas = document.createElement('canvas');
+  aoCanvas.width = size;
+  aoCanvas.height = size;
+  const aoCtx = aoCanvas.getContext('2d')!;
+
   const rand = seededRandom(seed);
 
   // Recessed lime mortar bed
@@ -115,6 +205,8 @@ function createAshlarTextures(
   hCtx.fillRect(0, 0, size, size);
   rCtx.fillStyle = '#f2f2f2';
   rCtx.fillRect(0, 0, size, size);
+  aoCtx.fillStyle = '#484848';
+  aoCtx.fillRect(0, 0, size, size);
 
   const rows = 8;
   const rowH = size / rows;
@@ -176,6 +268,19 @@ function createAshlarTextures(
       const rv = Math.min(245, Math.max(155, 205 + (rand() - 0.5) * 34));
       rCtx.fillStyle = `rgb(${rv | 0}, ${rv | 0}, ${rv | 0})`;
       rCtx.fillRect(x + mortar * 0.5, y + mortar * 0.5, w, h);
+
+      // Ambient occlusion: soft edge falloff around each block's mortar seam
+      aoCtx.fillStyle = '#c8c8c8';
+      aoCtx.fillRect(x + mortar * 0.5, y + mortar * 0.5, w, h);
+      aoCtx.fillStyle = '#ffffff';
+      aoCtx.fillRect(x + mortar * 0.5 + 3, y + mortar * 0.5 + 3, w - 6, h - 6);
+
+      // Carve authentic medieval stonecutter mark (marca de cantero) on ~18% of blocks
+      if (rand() < 0.18 && col >= 0 && col < cols) {
+        const mx = x + mortar * 0.5 + w * (0.3 + rand() * 0.4);
+        const my = y + mortar * 0.5 + h * (0.35 + rand() * 0.3);
+        drawStonecutterMark(ctx, hCtx, mx, my, 7 + rand() * 4, Math.floor(rand() * 7));
+      }
     }
   }
 
@@ -224,6 +329,7 @@ function createAshlarTextures(
     map: configure(colorCanvas, true),
     normalMap: heightCanvasToNormalTexture(heightCanvas, 2.6, repeatX, repeatY),
     roughnessMap: configure(roughCanvas, false),
+    aoMap: configure(aoCanvas, false),
   };
 }
 
@@ -435,8 +541,10 @@ export function createBonavalMaterials(): BonavalMaterials {
     name: 'Silleria_Caliza_Reconstruida',
     map: cleanStone.map,
     normalMap: cleanStone.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.92, 0.92),
     roughnessMap: cleanStone.roughnessMap,
+    aoMap: cleanStone.aoMap,
+    aoMapIntensity: 0.55,
     roughness: 0.86,
     metalness: 0.02,
   });
@@ -446,7 +554,9 @@ export function createBonavalMaterials(): BonavalMaterials {
     color: new THREE.Color('#dad0bc'),
     map: cleanStone.map,
     normalMap: cleanStone.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    aoMap: cleanStone.aoMap,
+    aoMapIntensity: 0.45,
     roughness: 0.78,
     metalness: 0.03,
   });
@@ -455,8 +565,10 @@ export function createBonavalMaterials(): BonavalMaterials {
     name: 'Silleria_Caliza_Ruinas',
     map: ruinStone.map,
     normalMap: ruinStone.normalMap,
-    normalScale: new THREE.Vector2(1.1, 1.1),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: ruinStone.roughnessMap,
+    aoMap: ruinStone.aoMap,
+    aoMapIntensity: 0.7,
     roughness: 0.92,
     metalness: 0.02,
   });

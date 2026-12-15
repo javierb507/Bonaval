@@ -509,9 +509,28 @@ export function createSplayedPortal(
       col.position.set(xPos, (springY - 0.55) * 0.5 + 0.3, zOffset);
       group.add(col);
 
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.11, 0.28, 8), trimMat);
-      cap.position.set(xPos, springY - 0.14, zOffset);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.11, 0.3, 8), trimMat);
+      cap.position.set(xPos, springY - 0.15, zOffset);
       group.add(cap);
+
+      // Sculpted Cistercian vegetal volute buds (capiteles vegetales labrados)
+      for (let b = 0; b < 4; b++) {
+        const ba = (b / 4) * Math.PI * 2 + Math.PI / 4;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), trimMat);
+        leaf.scale.set(0.8, 1.35, 0.8);
+        leaf.position.set(
+          xPos + Math.cos(ba) * 0.15,
+          springY - 0.1,
+          zOffset + Math.sin(ba) * 0.15
+        );
+        group.add(leaf);
+      }
+
+      // Astragal ring collar below capital
+      const astragal = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.025, 6, 12), trimMat);
+      astragal.rotation.x = Math.PI / 2;
+      astragal.position.set(xPos, springY - 0.3, zOffset);
+      group.add(astragal);
 
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.34), trimMat);
       base.position.set(xPos, 0.16, zOffset);
@@ -523,6 +542,18 @@ export function createSplayedPortal(
   const hood = createPointedArch(width + 0.52, baseRise + 0.32, 0.16, 0.22, trimMat, 18);
   hood.position.set(0, springY, 0.65);
   group.add(hood);
+
+  // Sculpted 3D diamond-point bosses (puntas de diamante) along the outer archivolt of Bonaval!
+  const diamondPts = getPointedArchPoints(width + 0.34, baseRise + 0.22, 11);
+  const diamondGeo = new THREE.ConeGeometry(0.11, 0.13, 4);
+  diamondGeo.rotateX(Math.PI / 2);
+  for (let i = 1; i < diamondPts.length - 1; i++) {
+    const pt = diamondPts[i];
+    const boss = new THREE.Mesh(diamondGeo, trimMat);
+    boss.position.set(pt.x, springY + pt.y, 0.72);
+    boss.rotation.z = Math.PI / 4;
+    group.add(boss);
+  }
 
   enableShadows(group);
   return group;
@@ -613,6 +644,17 @@ export function createRoseWindow(
     );
     spoke.rotation.z = angle;
     group.add(spoke);
+  }
+
+  // Geometric sculpted hood-mold billets (guardapolvo geométrico del rosetón)
+  const billetCount = 24;
+  const billetGeo = new THREE.BoxGeometry(0.16, 0.12, 0.14);
+  for (let i = 0; i < billetCount; i++) {
+    const a = (i / billetCount) * Math.PI * 2;
+    const billet = new THREE.Mesh(billetGeo, trimMat);
+    billet.position.set(Math.cos(a) * (radius + 0.45), Math.sin(a) * (radius + 0.45), 0.28);
+    billet.rotation.z = a;
+    group.add(billet);
   }
 
   if (includeGlass) {

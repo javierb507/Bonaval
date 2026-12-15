@@ -112,15 +112,22 @@
     <!-- Export Toast -->
     <div class="toast" id="toast" hidden></div>
 
+    <!-- Interior 2D Floor-Plan Minimap -->
+    <div class="interior-minimap" id="interior-minimap" hidden>
+      <div class="minimap-header">Planta · Haz clic en una estancia</div>
+      <div id="interior-minimap-svg"></div>
+    </div>
+
     <!-- Interior Guided Tour Floating Bar -->
     <div class="interior-bar" id="interior-bar" hidden>
       <div class="interior-bar-info">
-        <span class="interior-step" id="interior-step">1 / 6 · Tour interior</span>
+        <span class="interior-step" id="interior-step">1 / 8 · Tour interior</span>
         <strong id="interior-title">Pies de la Nave Central</strong>
         <p id="interior-subtitle"></p>
       </div>
       <div class="interior-bar-controls">
         <button id="btn-tour-prev" class="tour-btn" title="Estancia anterior">← Anterior</button>
+        <button id="btn-tour-audio" class="tour-btn" title="Activar o silenciar audioguía en español">🔊 Audioguía</button>
         <button id="btn-tour-auto" class="tour-btn" title="Recorrido automático guiado">▶ Auto-paseo</button>
         <button id="btn-tour-next" class="tour-btn primary" title="Siguiente estancia">Siguiente →</button>
         <button id="btn-tour-exit" class="tour-btn ghost" title="Volver a vista exterior">Salir</button>
