@@ -1,4 +1,4 @@
-# Monasterio de Santa María de Bonaval — Modelo y Reconstrucción 3D
+# Monasterio de Santa María de Bonaval — Modelo y Reconstrucción 3D (`v1.1.0`)
 
 > *«Aliquid amplius invenies in silvis quam in libris; ligna et lapides docebunt te quod a magistris audire non possis.»*
 >
@@ -6,49 +6,53 @@
 >
 > — **San Bernardo de Claraval** *(inspirador de la espiritualidad y la arquitectura austera del Císter, s. XII)*
 
-Visor 3D interactivo realista del **Monasterio de Santa María de Bonaval** (Retiendas, Guadalajara), cenobio cisterciense del siglo XII–XIII situado en el valle del río Jarama. Construido con **Three.js**, **TypeScript** y **Vite**, permite alternar entre el **estado actual en ruinas consolidadas**, una **reconstrucción histórica cisterciense completa** y un **modo comparativo**, además de recorrer su interior a escala humana y exportar el modelo a `.glb` / `.gltf`.
+Visor 3D interactivo realista del **Monasterio de Santa María de Bonaval** (Retiendas, Guadalajara, `40.9671°N, -3.2952°W`, **830 m s.n.m.**), cenobio cisterciense fundado en 1164 junto al río Jarama. Construido con **Three.js**, **TypeScript** y **Vite**, combina **ortofoto aérea real IGN PNOA (`2048×2048 px`, `CC-BY 4.0`)**, **Modelo Digital de Elevación real (DEM)**, modo dual **Ruinas actuales / Reconstrucción histórica / Comparar**, **capa científica de meteorización salina (MSI)**, **Tour Interior 360° con minimapa 2D y audioguía neuronal en español**, y exportación directa a `.glb` / `.gltf`.
 
-![Vista aérea de la reconstrucción histórica del Monasterio de Bonaval](docs/screenshots/01-reconstruccion-aerea.png)
+![Vista aérea de la reconstrucción histórica del Monasterio de Bonaval sobre ortofoto IGN PNOA](docs/screenshots/01-reconstruccion-aerea.png)
 
 ---
 
-## Galería de vistas
+## Galería de vistas (`v1.1.0`)
 
-### Estado actual (Ruinas consolidadas) vs. Reconstrucción histórica
-El visor conserva la fábrica histórica real (cabecera triabsidal, sacristía abovedada, arcos torales, portada sur abocinada, rosetón, torre de caracol y restos de la nave meridional) y permite conmutar o superponer la reconstrucción completa.
+### Estado actual (Ruinas consolidadas) y Portada Sur escultórica
+Fábrica histórica real (cabecera triabsidal con bóveda sexpartita, sacristía abovedada, arcos torales, portada sur abocinada con puntas de diamante 3D y capiteles vegetales, rosetón con guardapolvo geométrico, torre de caracol, marcas de cantero y atril de consolidación JCCM 2018).
 
-| Estado actual (Ruinas consolidadas) | Portada Sur abocinada, Rosetón y Torre de Caracol |
+| Estado actual (Ruinas consolidadas sobre ortofoto IGN PNOA) | Portada Sur con puntas de diamante, Rosetón y sillares con marcas de cantero |
 | :---: | :---: |
 | ![Ruinas actuales del Monasterio de Bonaval](docs/screenshots/02-ruinas-actuales.png) | ![Portada Sur y Rosetón de Bonaval](docs/screenshots/03-portada-sur-roseton.png) |
 
-### Tour interior 360° e iluminación monumental nocturna
-Recorrido guiado a altura de ojos (`1,8 m`) con círculos interactivos en el pavimento, movimiento libre con teclado (`WASD` / flechas), mirada 360° y simulación horaria desde el amanecer hasta la iluminación monumental nocturna.
+### Tour interior 360° con minimapa 2D y audioguía neuronal · Capa científica MSI
+Recorrido a escala humana (`1,8 m`) por 8 estancias —incluyendo ascenso animado por la **Torre y Escalera de Caracol**—, **minimapa 2D interactivo en planta**, **locución neuronal en español castellano**, y **capa científica GIS** basada en *Gómez-Heras et al., Sensors 2024 (`PMC11086225`)*.
 
-| Tour interior (Nave Central, Coro y Bóvedas) | Iluminación monumental nocturna (21:00) |
+| Tour interior (Nave Central, Coro, Minimapa 2D y Audioguía) | Capa científica: Deterioro salino y Solidez Mecánica (MSI) |
 | :---: | :---: |
-| ![Tour interior del Monasterio de Bonaval](docs/screenshots/04-tour-interior.png) | ![Iluminación nocturna del Monasterio de Bonaval](docs/screenshots/05-iluminacion-nocturna.png) |
+| ![Tour interior del Monasterio de Bonaval](docs/screenshots/04-tour-interior.png) | ![Mapa científico MSI de meteorización salina en Bonaval](docs/screenshots/06-capa-cientifica-msi.png) |
+
+### Iluminación monumental nocturna (21:00)
+
+![Iluminación nocturna del Monasterio de Bonaval](docs/screenshots/05-iluminacion-nocturna.png)
 
 ---
 
 ## Funcionalidades principales
 
 - **Modo dual y comparador en tiempo real:**
-  - **Ruinas actuales:** cabecera triabsidal con bóvedas nervadas, sacristía norte con bóveda de cañón apuntado, arcos torales del crucero abiertos al cielo, fachada meridional con portada abocinada, rosetón, escalera de caracol interior 3D y muros escalonados en ruina.
-  - **Reconstrucción histórica (s. XIII–XVI):** completa las tres naves (4 tramos con pilares octogonales y bóvedas de crucería), fachada occidental basilical escalonada, cubiertas cruciformes de teja árabe castellana, cornisas con canecillos, puertas de roble con herrajes, vidrieras cistercienses en grisalla, sillería de coro, altar mayor, espadaña e hipótesis reconstructiva del claustro norte con Sala Capitular.
+  - **Ruinas actuales:** cabecera triabsidal con **bóveda sexpartita** en el presbiterio y bóveda nervada semihexagonal, sacristía norte con bóveda de cañón apuntado, arcos torales abiertos al cielo, fachada sur con portada abocinada, rosetón, escalera de caracol 3D interior, atril interpretativo JCCM 2018 y meteorización salina anisotrópica Sur/Norte.
+  - **Reconstrucción histórica (s. XIII–XVI):** tres naves (4 tramos con pilares octogonales y bóvedas de crucería), fachada occidental basilical escalonada, cubiertas cruciformes de teja árabe castellana, cornisas con canecillos, puertas de roble con herrajes, vidrieras en grisalla, sillería de coro, altar mayor, espadaña con campana e hipótesis reconstructiva de claustro norte y Sala Capitular.
   - **Comparar:** deslizador de transición gradual (`0%` → `100%`) para superponer la reconstrucción sobre las ruinas existentes.
-- **Tour interior intuitivo a escala humana:**
-  - 6 paradas guiadas (*Pies de la Nave Central*, *Coro Monástico*, *Crucero y Rosetón Sur*, *Capilla Mayor*, *Sacristía Norte* y *Galería del Claustro*).
-  - **Círculos interactivos en el suelo** (clic para desplazarse), **mirada 360°** con ratón, **caminata libre con `WASD` / flechas** y modo **Auto-paseo**.
-- **Vuelo cinematográfico y cámaras predefinidas:**
-  - Recorrido automático en dron sobre un spline suave rodeando la cabecera, el río Jarama, el claustro, la fachada occidental, la torre de caracol y la Portada Sur.
-- **Entorno realista del Valle del Jarama (Retiendas, Guadalajara):**
-  - Cielo físico atmosférico (`Sky`) con mapa de entorno IBL (`PMREMGenerator`), sombras de alta resolución (`4096 × 4096`) y postprocesado cinematográfico (`ACESFilmic` + `UnrealBloomPass` sutil).
-  - **Río Jarama** con shader GLSL animado (corriente, ondas multidireccionales, reflexión Fresnel y brillo solar).
-  - Relieve serrano, vegetación multiespecie instanciada (chopos ribereños, encinas castellanas, cipreses), más de 1.200 matas de hierba con balanceo por viento, muros de piedra seca, bandada de aves serranas animadas y motas de polvo iluminadas.
-- **Exportación directa a 3D (`.glb` y `.gltf`):**
-  - Exporta el estado actualmente visible (ruinas o reconstrucción) en formato binario `.glb` o `.gltf` con texturas PBR embebidas, listo para importar en **Blender**, **Unreal Engine**, **Unity** o visores 3D nativos.
-- **Puntos de interés históricos:**
-  - 7 anotaciones 3D conmutables con fichas descriptivas en español.
+- **Capa científica GIS — Deterioro Salino y Solidez Mecánica (MSI):**
+  - Basada en el estudio Open Access *Gómez-Heras et al., Sensors 2024 (`PMC11086225`, CC BY 4.0)*: visualiza en falso color el mayor riesgo de cristalización salina (epsomita/hexahidrita) y sobrecalentamiento térmico (`+14 °C`) en los paramentos orientados al Sur frente a la mayor solidez mecánica en las caras Norte.
+- **Tour interior 360° con minimapa 2D y audioguía neuronal:**
+  - **8 paradas guiadas:** *Pies de la Nave Central*, *Coro Monástico*, *Crucero y Rosetón Sur*, *Capilla Mayor*, *Sacristía Norte*, *Ascenso animado por la Torre de Caracol*, *Mirador Superior de la Torre* y *Galería del Claustro Norte*.
+  - **Audioguía neuronal en español castellano** (`es-ES-AlvaroNeural`, 8 pistas MP3 pre-generadas en `public/audio/tour/`, 100 % estática sin API keys) con controles de **velocidad (`0.9× / 1.0× / 1.15×`)**, **volumen**, sincronización automática del modo **Auto-paseo** (`onended`) y *fallback* a `Web Speech API`.
+  - **Minimapa 2D interactivo en planta** (posición y cono de mirada en tiempo real + clic en cualquier estancia), círculos interactivos en el suelo, mirada 360° y caminata libre con `WASD` / flechas.
+- **Entorno real georreferenciado del Valle del Jarama (Retiendas):**
+  - **Ortofoto aérea oficial IGN PNOA (`2048×2048 px`, `CC-BY 4.0 ign.es`)** proyectada píxel a píxel sobre el **Modelo Digital de Elevación real (DEM)** centrado en `40.9671°N, -3.2952°W` (`830 m s.n.m.`).
+  - Cielo físico atmosférico (`Sky`) + IBL (`PMREMGenerator`), sombras `4096×4096`, postprocesado `ACESFilmic` + `UnrealBloomPass`, shader GLSL animado para el río Jarama, encinas y chopos con follaje recortado (`alphaTest`), hierba silvestre, rocas calizas esculpidas y bandada de aves serranas animadas.
+- **Escultura y materiales PBR con rigor:**
+  - Texturas PBR procedurales con **mapas normales Sobel**, **mapas de Ambient Occlusion (AO)**, **marcas de cantero medievales** talladas en relieve, **puntas de diamante 3D** y capiteles vegetales en la Portada Sur.
+- **Vuelo cinematográfico y exportación 3D (`.glb` / `.gltf`):**
+  - Recorrido automático en dron y exportación directa del modelo visible con texturas PBR embebidas para **Blender**, **Unreal Engine** o **Unity**.
 
 ---
 
@@ -83,29 +87,33 @@ npm run preview
 
 ```text
 Bonaval/
-├── index.html                          # Interfaz HUD, barra de tour interior y controles
+├── index.html                          # Interfaz HUD, minimapa 2D, leyenda MSI y barra de tour
+├── public/
+│   ├── audio/tour/*.mp3                # 8 locuciones neuronales en español (es-ES-AlvaroNeural)
+│   └── textures/retiendas-pnoa-ortho.jpg # Ortofoto aérea real IGN PNOA 2048px (CC-BY 4.0)
 ├── docs/
-│   ├── FUENTES_Y_REFERENCIAS.md        # Fuentes históricas, IGN/LiDAR y fotos CC reutilizables
-│   └── screenshots/                    # Capturas de alta resolución del visor 3D
+│   ├── FUENTES_Y_REFERENCIAS.md        # Fuentes históricas, PMC11086225, JCCM, IGN y fotos CC
+│   └── screenshots/                    # Capturas actualizadas del visor 3D (v1.1.0)
 └── src/
     ├── main.ts                         # Escena, cámara, postprocesado, vuelo dron y eventos UI
     ├── style.css                       # Estilos HUD glassmórficos
-    ├── materials.ts                    # Generador PBR procedural (albedo, normales Sobel, rugosidad)
+    ├── materials.ts                    # PBR procedural (Sobel, AO, marcas de cantero, shader MSI)
     ├── annotations.ts                  # 7 puntos de interés históricos en 3D
-    ├── interiorTour.ts                 # Tour interior guiado, puntos de suelo 3D y control WASD
+    ├── interiorTour.ts                 # Tour interior 8 paradas, torre, minimapa 2D y audioguía MP3
     ├── exporter.ts                     # Exportador a .glb y .gltf (GLTFExporter)
     ├── architecture/
-    │   ├── geometryHelpers.ts          # Arcos ojivales, bóvedas de crucería, canecillos, rosetón, escalera
-    │   └── bonavalModel.ts             # Ensamblaje dual completo (ruinas + reconstrucción)
+    │   ├── geometryHelpers.ts          # Bóveda sexpartita, puntas de diamante, canecillos, rosetón
+    │   └── bonavalModel.ts             # Ensamblaje dual completo + meteorización Sur/Norte + MSI
     └── environment/
-        └── valleyEnvironment.ts        # Cielo físico, shader río Jarama, relieve, árboles y aves
+        ├── retiendasDem.json           # DEM real georreferenciado (40.9671°N, -3.2952°W, 830 m)
+        └── valleyEnvironment.ts        # Ortofoto IGN PNOA, cielo físico, río Jarama, árboles y aves
 ```
 
 ---
 
-## Fuentes, rigor histórico y licencias de imágenes
+## Fuentes, rigor histórico y licencias
 
-Toda la documentación sobre las fuentes históricas y patrimoniales consultadas, criterios de reconstrucción, datos abiertos del **IGN / CNIG (LiDAR y PNOA)** y galerías de fotografías reales con licencias abiertas (**Wikimedia Commons / Creative Commons**) está detallada en:
+Toda la documentación sobre las fuentes históricas y científicas consultadas (incluyendo el artículo Open Access *Sensors* 2024 `PMC11086225`, la ficha oficial JCCM `node/5477`, ortofoto IGN PNOA `CC-BY 4.0` y galerías CC de Wikimedia Commons) está en:
 
 - [docs/FUENTES_Y_REFERENCIAS.md](docs/FUENTES_Y_REFERENCIAS.md)
 
@@ -119,10 +127,11 @@ Toda la documentación sobre las fuentes históricas y patrimoniales consultadas
 | Zoom | Rueda del ratón |
 | Desplazar cámara (exterior) | Arrastrar clic derecho |
 | Caminar a pie (en tour interior) | `W` `A` `S` `D` o flechas `↑` `↓` `←` `→` |
-| Avanzar a otra estancia (en tour interior) | Clic en los anillos dorados del suelo |
+| Saltar a otra estancia (en tour interior) | Clic en el minimapa 2D o en los anillos dorados del suelo |
 
 ---
 
-## Licencia
+## Historial de versiones
 
-Proyecto de reconstrucción y divulgación patrimonial 3D. Todas las texturas PBR incluidas en el código son generadas proceduralmente en tiempo de ejecución.
+- **`v1.1.0`** — Ortofoto aérea real IGN PNOA (`2048 px`) + DEM real de Bonaval (`830 m s.n.m.`), entorno natural realista (árboles con follaje `alphaTest` y hierba real), audioguía neuronal en español (`es-ES-AlvaroNeural`) con velocidad/volumen, ascenso por la Torre de Caracol, minimapa 2D interactivo, marcas de cantero, mapas AO, puntas de diamante 3D en Portada Sur, bóveda sexpartita y capa científica de deterioro salino (`MSI`, `PMC11086225`).
+- **`v1.0.0`** — Lanzamiento inicial del visor 3D dual (*Ruinas actuales* / *Reconstrucción histórica* / *Comparar*), tour interior base, vuelo cinematográfico y exportación `.glb` / `.gltf`.
