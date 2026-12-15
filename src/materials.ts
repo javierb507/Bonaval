@@ -4,6 +4,8 @@ export interface BonavalMaterials {
   ashlar: THREE.MeshStandardMaterial;
   ashlarTrim: THREE.MeshStandardMaterial;
   ashlarRuins: THREE.MeshStandardMaterial;
+  ashlarSouthWeathered: THREE.MeshStandardMaterial;
+  ashlarNorthMossy: THREE.MeshStandardMaterial;
   rubble: THREE.MeshStandardMaterial;
   vaultPlaster: THREE.MeshStandardMaterial;
   roofTile: THREE.MeshStandardMaterial;
@@ -12,6 +14,7 @@ export interface BonavalMaterials {
   iron: THREE.MeshStandardMaterial;
   glass: THREE.MeshPhysicalMaterial;
   gravel: THREE.MeshStandardMaterial;
+  msiScientific: THREE.ShaderMaterial;
   allArchitectural: THREE.Material[];
 }
 
@@ -168,7 +171,8 @@ function createAshlarTextures(
   weathering: number,
   mossAmount: number,
   repeatX: number,
-  repeatY: number
+  repeatY: number,
+  saltEfflorescence = 0
 ): {
   map: THREE.CanvasTexture;
   normalMap: THREE.CanvasTexture;
@@ -312,6 +316,26 @@ function createAshlarTextures(
       ctx.beginPath();
       ctx.arc(mx, my, mr, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+
+  // Anisotropic salt crystallization efflorescence & granular spalling (epsomite/hexahydrite, PMC11086225)
+  if (saltEfflorescence > 0) {
+    for (let i = 0; i < 75 * saltEfflorescence; i++) {
+      const sx = rand() * size;
+      const sy = rand() * size;
+      const sr = 5 + rand() * 19;
+      // Whitish-ochre salt crust
+      ctx.fillStyle = `rgba(236, 228, 210, ${0.22 * saltEfflorescence})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Recessed erosion pit in heightmap (alveolization / arenization)
+      hCtx.fillStyle = `rgba(38, 38, 38, ${0.42 * saltEfflorescence})`;
+      hCtx.beginPath();
+      hCtx.arc(sx, sy, sr * 0.65, 0, Math.PI * 2);
+      hCtx.fill();
     }
   }
 
@@ -528,10 +552,77 @@ function createGrisailleGlassTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Scientific GIS false-color shader visualizing the Mechanical Soundness Index (MSI)
+ * & anisotropic salt-weathering risk (Gómez-Heras et al., Sensors 2024, PMC11086225):
+ *   +Z (South-facing) -> Low MSI / High thermal overheating (+14 °C) & salt stress (Red/Orange)
+ *   ±X (East/West)    -> Moderate MSI (Amber/Yellow)
+ *   -Z (North-facing) -> Higher MSI / Cooler shaded masonry (Teal/Blue)
+ */
+function createMSIScientificMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name: 'Mapa_Cientifico_MSI_PMC11086225',
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+
+      void main() {
+        vec3 n = normalize(vWorldNormal);
+        // South exposure (+Z = 1.0 -> max thermal overheating & salt stress, -Z = -1.0 -> shaded north)
+        float southExposure = clamp(n.z * 0.5 + 0.5, 0.0, 1.0);
+
+        // Capillary moisture rise near the ground (Y < 3.5m increases salt crystallization risk)
+        float capillary = exp(-max(vWorldPos.y, 0.0) * 0.42) * 0.35;
+
+        // Horizontal roofs / floors show neutral moderate exposure
+        float isVertical = 1.0 - abs(n.y);
+        float risk = clamp(mix(0.32, southExposure * 0.82 + capillary, isVertical), 0.0, 1.0);
+
+        // Scientific GIS color ramp: Blue (High MSI) -> Cyan -> Amber -> Orange -> Crimson (Low MSI)
+        vec3 cHighMSI = vec3(0.12, 0.42, 0.78);
+        vec3 cMidGood = vec3(0.16, 0.72, 0.68);
+        vec3 cModerate = vec3(0.92, 0.78, 0.24);
+        vec3 cLowMSI = vec3(0.88, 0.22, 0.14);
+
+        vec3 col;
+        if (risk < 0.33) {
+          col = mix(cHighMSI, cMidGood, risk / 0.33);
+        } else if (risk < 0.66) {
+          col = mix(cMidGood, cModerate, (risk - 0.33) / 0.33);
+        } else {
+          col = mix(cModerate, cLowMSI, (risk - 0.66) / 0.34);
+        }
+
+        // Subtle elevation contour lines every 1.5m (GIS DEM aesthetic)
+        float contour = smoothstep(0.06, 0.0, abs(fract(vWorldPos.y / 1.5) - 0.5));
+        col = mix(col, vec3(1.0), contour * 0.16);
+
+        // Soft directional shading so architectural 3D relief stays crisp
+        vec3 lightDir = normalize(vec3(0.45, 0.75, 0.55));
+        float lambert = 0.58 + 0.42 * max(dot(n, lightDir), 0.0);
+        gl_FragColor = vec4(col * lambert, 1.0);
+      }
+    `,
+  });
+}
+
 export function createBonavalMaterials(): BonavalMaterials {
-  const cleanStone = createAshlarTextures(1164, 0.35, 0.08, 2, 2);
-  const ruinStone = createAshlarTextures(1821, 0.95, 0.78, 2, 2);
-  const rubbleStone = createAshlarTextures(2024, 1.25, 0.95, 3, 2);
+  const cleanStone = createAshlarTextures(1164, 0.35, 0.08, 2, 2, 0);
+  const ruinStone = createAshlarTextures(1821, 0.95, 0.78, 2, 2, 0.35);
+  const southSaltStone = createAshlarTextures(2686, 1.15, 0.12, 2, 2, 1.15);
+  const northMossStone = createAshlarTextures(2687, 0.85, 1.45, 2, 2, 0.05);
+  const rubbleStone = createAshlarTextures(2024, 1.25, 0.95, 3, 2, 0.2);
   const roof = createRoofTileTextures();
   const floor = createFlagstoneTextures();
   const woodTex = createOakWoodTexture();
@@ -572,6 +663,34 @@ export function createBonavalMaterials(): BonavalMaterials {
     roughness: 0.92,
     metalness: 0.02,
   });
+
+  const ashlarSouthWeathered = new THREE.MeshStandardMaterial({
+    name: 'Silleria_Sur_Meteorizacion_Salina',
+    color: new THREE.Color('#e3d4ba'),
+    map: southSaltStone.map,
+    normalMap: southSaltStone.normalMap,
+    normalScale: new THREE.Vector2(1.38, 1.38),
+    roughnessMap: southSaltStone.roughnessMap,
+    aoMap: southSaltStone.aoMap,
+    aoMapIntensity: 0.78,
+    roughness: 0.95,
+    metalness: 0.01,
+  });
+
+  const ashlarNorthMossy = new THREE.MeshStandardMaterial({
+    name: 'Silleria_Norte_Patina_Humeda',
+    color: new THREE.Color('#c8ccb8'),
+    map: northMossStone.map,
+    normalMap: northMossStone.normalMap,
+    normalScale: new THREE.Vector2(1.12, 1.12),
+    roughnessMap: northMossStone.roughnessMap,
+    aoMap: northMossStone.aoMap,
+    aoMapIntensity: 0.75,
+    roughness: 0.93,
+    metalness: 0.01,
+  });
+
+  const msiScientific = createMSIScientificMaterial();
 
   const rubble = new THREE.MeshStandardMaterial({
     name: 'Mamposteria_Cimentacion',
@@ -650,6 +769,8 @@ export function createBonavalMaterials(): BonavalMaterials {
     ashlar,
     ashlarTrim,
     ashlarRuins,
+    ashlarSouthWeathered,
+    ashlarNorthMossy,
     rubble,
     vaultPlaster,
     roofTile,
@@ -658,10 +779,13 @@ export function createBonavalMaterials(): BonavalMaterials {
     iron,
     glass,
     gravel,
+    msiScientific,
     allArchitectural: [
       ashlar,
       ashlarTrim,
       ashlarRuins,
+      ashlarSouthWeathered,
+      ashlarNorthMossy,
       rubble,
       vaultPlaster,
       roofTile,

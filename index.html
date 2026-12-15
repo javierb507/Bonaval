@@ -92,11 +92,29 @@
           <span>Entorno del valle del Jarama</span>
         </label>
         <label class="toggle-row">
+          <input type="checkbox" id="toggle-msi" />
+          <span>Capa científica: Deterioro salino (MSI)</span>
+        </label>
+        <label class="toggle-row">
           <input type="checkbox" id="toggle-wireframe" />
           <span>Vista estructural (malla)</span>
         </label>
       </div>
     </aside>
+
+    <!-- Scientific MSI Legend Card (PMC11086225) -->
+    <div class="msi-legend" id="msi-legend" hidden>
+      <span class="msi-tag">Mapa científico · Sensors 2024 (PMC11086225)</span>
+      <strong>Índice de Solidez Mecánica (MSI) y Meteorización Salina</strong>
+      <div class="msi-gradient"></div>
+      <div class="msi-labels">
+        <span>Norte · Alta solidez (MSI)</span>
+        <span>Sur · +14 °C · Alto riesgo salino</span>
+      </div>
+      <p>
+        Visualización basada en Gómez-Heras et al. (2024): los paramentos orientados al Sur sufren mayor sobrecalentamiento y cristalización de sales (epsomita/hexahidrita), reduciendo la solidez mecánica de la caliza.
+      </p>
+    </div>
 
     <!-- Hotspot Layer -->
     <div id="annotations-layer"></div>

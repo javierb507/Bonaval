@@ -324,10 +324,17 @@ camButtons.forEach((btn) => {
   });
 });
 
-// Environment & wireframe toggles
+// Environment, scientific MSI overlay & wireframe toggles
 const toggleEnv = document.getElementById('toggle-environment') as HTMLInputElement;
 toggleEnv.addEventListener('change', () => {
   environment.group.visible = toggleEnv.checked;
+});
+
+const toggleMsi = document.getElementById('toggle-msi') as HTMLInputElement;
+const msiLegend = document.getElementById('msi-legend')!;
+toggleMsi.addEventListener('change', () => {
+  bonaval.setScientificOverlay(toggleMsi.checked);
+  msiLegend.hidden = !toggleMsi.checked;
 });
 
 const toggleWire = document.getElementById('toggle-wireframe') as HTMLInputElement;

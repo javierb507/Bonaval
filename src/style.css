@@ -455,6 +455,62 @@ input[type='range']::-webkit-slider-thumb {
   box-shadow: var(--shadow-hud);
 }
 
+/* Scientific MSI Legend Card */
+.msi-legend {
+  position: fixed;
+  right: 16px;
+  bottom: 52px;
+  width: 310px;
+  z-index: 14;
+  background: var(--bg-glass-strong);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-hud);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.msi-legend[hidden] {
+  display: none;
+}
+
+.msi-tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.msi-legend strong {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.msi-gradient {
+  height: 10px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #1f6bc7 0%, #29b8ad 33%, #ebc73d 66%, #e03824 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.msi-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.msi-legend p {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
 /* Interior 2D Floor-Plan Minimap */
 .interior-minimap {
   position: fixed;

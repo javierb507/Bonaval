@@ -242,13 +242,15 @@ export function createCistercianPier(
 
 /**
  * Creates a Gothic ribbed vault bay (bóveda de crucería ojival) covering spanX x spanZ.
+ * When sexpartite=true, adds the intermediate transverse rib (bóveda sexpartita, as documented in Bonaval's presbytery!).
  */
 export function createRibbedVault(
   spanX: number,
   spanZ: number,
   rise: number,
   vaultMat: THREE.Material,
-  ribMat: THREE.Material
+  ribMat: THREE.Material,
+  sexpartite = false
 ): THREE.Group {
   const group = new THREE.Group();
   const segs = 12;
@@ -303,6 +305,13 @@ export function createRibbedVault(
     const rib = createPointedArch(diagSpan - 0.35, rise - 0.05, 0.24, 0.24, ribMat, 14);
     rib.rotation.y = sign * diagAngle;
     group.add(rib);
+  }
+
+  // Optional intermediate transverse rib for authentic 6-part sexpartite vault (bóveda sexpartita)
+  if (sexpartite) {
+    const midRib = createPointedArch(spanZ - 0.3, rise - 0.04, 0.22, 0.22, ribMat, 14);
+    midRib.rotation.y = Math.PI / 2;
+    group.add(midRib);
   }
 
   // Carved keystone boss (clave)

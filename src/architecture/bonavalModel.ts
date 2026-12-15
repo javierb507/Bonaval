@@ -28,6 +28,7 @@ export interface BonavalAssembly {
   ruinsOnlyGroup: THREE.Group;
   reconstructedGroup: THREE.Group;
   setMode: (mode: ViewMode, compareRatio?: number) => void;
+  setScientificOverlay: (enabled: boolean) => void;
 }
 
 function makeBox(
@@ -76,6 +77,8 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
   root.add(reconstructedGroup);
 
   const stoneRuin = materials.ashlarRuins;
+  const stoneSouth = materials.ashlarSouthWeathered;
+  const stoneNorth = materials.ashlarNorthMossy;
   const stoneNew = materials.ashlar;
   const trim = materials.ashlarTrim;
   const rubble = materials.rubble;
@@ -181,6 +184,10 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     const segLen = Math.hypot(dx, dz);
     const angle = Math.atan2(dz, dx);
 
+    // Anisotropic weathering (Gómez-Heras et al., Sensors 2024, PMC11086225):
+    // i=0 (NE face) -> cooler mossy north stone; i=1 (East) -> standard ruin stone; i=2 (SE/South face) -> salt-weathered south stone!
+    const faceMat = i === 0 ? stoneNorth : i === 2 ? stoneSouth : stoneRuin;
+
     const wall = createWallWithPointedOpening(
       segLen + 0.35,
       APSE_WALL_H,
@@ -188,7 +195,7 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
       1.55,
       6.2,
       1.35,
-      stoneRuin,
+      faceMat,
       2.8
     );
     wall.position.set((x1 + x2) * 0.5, 0, (z1 + z2) * 0.5);
@@ -229,8 +236,8 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     ruinsBaseGroup.add(buttress);
   }
 
-  // Presbytery ribbed vault + true ribbed semi-hexagonal apse vault
-  const presbVault = createRibbedVault(6.0, 8.4, 3.1, vaultMat, trim);
+  // Presbytery sexpartite ribbed vault (bóveda sexpartita documentada en Bonaval!) + semi-hexagonal apse vault
+  const presbVault = createRibbedVault(6.0, 8.4, 3.1, vaultMat, trim, true);
   presbVault.position.set(7.2, 8.3, 0);
   ruinsBaseGroup.add(presbVault);
 
@@ -330,7 +337,9 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     const zCenter = side * 6.8;
     const zOuter = side * 9.4;
 
-    ruinsBaseGroup.add(makeBox(6.4, 8.8, 0.9, 7.2, 4.4, zOuter, stoneRuin));
+    ruinsBaseGroup.add(
+      makeBox(6.4, 8.8, 0.9, 7.2, 4.4, zOuter, side === 1 ? stoneSouth : stoneNorth)
+    );
 
     const latCornice = createCorbelCornice(6.4, trim);
     latCornice.position.set(7.2, 8.68, zOuter + side * 0.45);
@@ -367,7 +376,7 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
   const sacW = 6.2;
   const sacD = 5.4;
 
-  ruinsBaseGroup.add(makeBox(sacW, 5.6, 0.85, sacX, 2.8, sacZ - sacD * 0.5, stoneRuin));
+  ruinsBaseGroup.add(makeBox(sacW, 5.6, 0.85, sacX, 2.8, sacZ - sacD * 0.5, stoneNorth));
   const sacEast = createWallWithPointedOpening(sacD, 5.6, 0.85, 0.9, 3.2, 0.75, stoneRuin, 1.8);
   sacEast.rotation.y = Math.PI / 2;
   sacEast.position.set(sacX + sacW * 0.5, 0, sacZ);
@@ -443,7 +452,7 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     bevelEnabled: false,
   });
   southFacadeGeo.translate(0, 0, -0.55);
-  const southFacade = new THREE.Mesh(southFacadeGeo, stoneRuin);
+  const southFacade = new THREE.Mesh(southFacadeGeo, stoneSouth);
   southFacade.position.set(0, 0, southWallZ);
   southFacade.castShadow = true;
   southFacade.receiveShadow = true;
@@ -987,8 +996,23 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
   enableShadows(cloisterGroup);
   reconstructedGroup.add(cloisterGroup);
 
+  // Discreet JCCM 2018 heritage trail lectern / signpost near the south approach path (ruins mode)
+  const lecternGroup = new THREE.Group();
+  lecternGroup.position.set(5.4, 0, 19.2);
+  lecternGroup.rotation.y = -0.35;
+  lecternGroup.add(makeBox(0.1, 1.15, 0.1, -0.42, 0.57, 0, woodMat));
+  lecternGroup.add(makeBox(0.1, 1.15, 0.1, 0.42, 0.57, 0, woodMat));
+  const lecternPanel = makeBox(1.15, 0.06, 0.68, 0, 1.15, 0, ironMat);
+  lecternPanel.rotation.x = 0.45;
+  lecternGroup.add(lecternPanel);
+  const plaque = makeBox(1.02, 0.02, 0.56, 0, 1.18, 0.01, trim);
+  plaque.rotation.x = 0.45;
+  lecternGroup.add(plaque);
+  enableShadows(lecternGroup);
+  ruinsOnlyGroup.add(lecternGroup);
+
   // =========================================================================
-  // MODE SWITCHING & COMPARISON FADE LOGIC
+  // MODE SWITCHING, SCIENTIFIC MSI OVERLAY & COMPARISON FADE LOGIC
   // =========================================================================
   const reconClonedMaterials: THREE.Material[] = [];
   const matCache = new Map<THREE.Material, THREE.Material>();
@@ -1040,6 +1064,26 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     }
   };
 
+  // Scientific MSI overlay material backup & toggle (PMC11086225)
+  const originalMeshMaterials = new Map<THREE.Mesh, THREE.Material>();
+  let scientificActive = false;
+
+  const setScientificOverlay = (enabled: boolean) => {
+    if (scientificActive === enabled) return;
+    scientificActive = enabled;
+    root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (enabled) {
+          originalMeshMaterials.set(obj, obj.material as THREE.Material);
+          obj.material = materials.msiScientific;
+        } else {
+          const orig = originalMeshMaterials.get(obj);
+          if (orig) obj.material = orig;
+        }
+      }
+    });
+  };
+
   setMode('reconstructed');
 
   return {
@@ -1048,5 +1092,6 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     ruinsOnlyGroup,
     reconstructedGroup,
     setMode,
+    setScientificOverlay,
   };
 }
