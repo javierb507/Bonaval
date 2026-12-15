@@ -38,7 +38,8 @@ El visor distingue explícitamente entre:
 
 | Fuente | Tipo | Información aprovechada | Enlace |
 | --- | --- | --- | --- |
-| **Cultura Castilla-La Mancha (JCCM)** | Oficial / Patrimonio BIC | Historia, declaración BIC, descripción de cabecera, bóvedas, sacristía y obras de consolidación | https://cultura.castillalamancha.es |
+| **Gómez-Heras et al. (2024) — *Sensors* 24(9), 2686 (PMC11086225)** | Artículo científico revisado por pares (**Open Access CC BY 4.0**) | Fotogrametría 3D (*Agisoft Metashape*) del ábside poligonal, planta esquemática de ruinas (`Figure 1`), y caracterización de meteorización salina anisotrópica (epsomita/hexahidrita; mayor deterioro en paramentos orientados al Sur por sobrecalentamiento térmico de hasta +14 °C) | https://pmc.ncbi.nlm.nih.gov/articles/PMC11086225/ · [Figura 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC11086225/figure/sensors-24-02686-f001/) |
+| **Portal de Cultura Castilla-La Mancha (JCCM — Ficha oficial)** | Oficial / Patrimonio BIC | Fundación (1164, Alfonso VIII), restos del s. XIII, abandono (1821), declaración BIC (1992), obras de consolidación de **2018**, acceso a pie (~2 km) y visitas guiadas gratuitas con reserva previa | https://cultura.castillalamancha.es/node/5477 |
 | **Wikipedia — Monasterio de Bonaval** | Enciclopedia abierta (CC BY-SA) | Cronología (1164–1821), orientación litúrgica, dimensiones generales (~42 × 37 m) y planta | https://es.wikipedia.org/wiki/Monasterio_de_Bonaval |
 | **Arteguías — Monasterio de Bonaval** | Divulgación arquitectónica | Análisis de la cabecera escalonada, transepto, portada sur abocinada y restos conservados | https://www.arteguias.com/monasterio/bonaval.htm |
 | **Románico Digital (Fundación Santa María la Real)** | Inventario científico | Detalles tipológicos de bóvedas de ojivas, cañón apuntado y transición románico-gótica | https://www.romanicodigital.com |
@@ -51,7 +52,14 @@ El visor distingue explícitamente entre:
 
 Para evitar problemas de derechos de autor, todas las fotografías de referencia o documentación adicional deben proceder de repositorios con licencias **Creative Commons** o **Dominio Público**. A continuación se detallan las colecciones abiertas recomendadas para el Monasterio de Santa María de Bonaval:
 
-### A. Wikimedia Commons (Licencias CC BY-SA 3.0 / CC BY-SA 4.0 / CC0)
+### A. Artículo científico Open Access (*Sensors* 2024 — Licencia CC BY 4.0)
+
+- **Gómez-Heras, M.; López-González, L.; Gil-Muñoz, M. T.; Cabello-Briones, C.; Benavente, D.; Martínez-Martínez, J. (2024).** *Characterization of Anisotropic Salt Weathering through Nondestructive Techniques Mapping Using a GIS Environment*. **Sensors**, 24(9), 2686. DOI: `10.3390/s24092686`
+  - Texto completo: https://pmc.ncbi.nlm.nih.gov/articles/PMC11086225/
+  - Figura 1 (planta y vista de las ruinas conservadas de Bonaval): https://pmc.ncbi.nlm.nih.gov/articles/PMC11086225/figure/sensors-24-02686-f001/
+  - **Licencia:** `CC BY 4.0` (MDPI Open Access — permite reutilizar figuras, planos esquemáticos y datos citando a los autores y el DOI).
+
+### B. Wikimedia Commons (Licencias CC BY-SA 3.0 / CC BY-SA 4.0 / CC0)
 
 - **Galería principal del Monasterio de Bonaval (Retiendas):**
   - URL: https://commons.wikimedia.org/wiki/Category:Monastery_of_Bonaval
@@ -63,7 +71,7 @@ Para evitar problemas de derechos de autor, todas las fotografías de referencia
 > **Cómo citar fotografías de Wikimedia Commons (ejemplo CC BY-SA 4.0):**
 > `Foto: [Nombre del autor] — "Monasterio de Santa María de Bonaval, Retiendas", vía Wikimedia Commons, licencia CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).`
 
-### B. Cartografía, ortofotos y LiDAR abiertos (IGN / CNIG — Licencia CC-BY 4.0)
+### C. Cartografía, ortofotos y LiDAR abiertos (IGN / CNIG — Licencia CC-BY 4.0)
 
 Para futuros desarrollos del proyecto (por ejemplo, sustituir el relieve procedural por un mapa de alturas real a resolución métrica o combinar fotogrametría):
 
