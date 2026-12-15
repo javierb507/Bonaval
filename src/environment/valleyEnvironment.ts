@@ -99,15 +99,12 @@ export function terrainHeight(x: number, z: number): number {
   const dz = Math.max(0, Math.abs(z + 5.5) - 23);
   const distFromPlateau = Math.hypot(dx, dz);
 
-  const blend = Math.min(1, Math.pow(distFromPlateau / 28, 1.35));
+  // Gentle blend from the flat monastic terrace (Y = -0.54, 830m a.s.l.) into the exact real Bonaval DEM
+  const blend = Math.min(1, Math.pow(distFromPlateau / 24, 1.3));
   const realRelY = sampleRealDem(x, z);
-  const micro = (Math.sin(x * 0.13 + z * 0.11) * 0.35 + Math.cos(x * 0.25 - z * 0.21) * 0.18) * blend;
+  const micro = (Math.sin(x * 0.13 + z * 0.11) * 0.25 + Math.cos(x * 0.25 - z * 0.21) * 0.12) * blend;
 
-  const riverCenterZ = -56 + Math.sin(x * 0.02) * 14;
-  const distToRiver = Math.abs(z - riverCenterZ);
-  const riverCarve = distFromPlateau > 8 ? Math.exp(-Math.pow(distToRiver / 14, 2)) * -3.8 : 0;
-
-  return -0.54 + (realRelY * 0.85 + micro) * blend + riverCarve;
+  return -0.54 + (realRelY * 0.92 + micro) * blend;
 }
 
 /**
@@ -395,10 +392,11 @@ function createJaramaRiver(): {
     `,
   });
 
-  const geo = new THREE.PlaneGeometry(420, 56, 110, 22);
+  const geo = new THREE.PlaneGeometry(420, 420, 96, 96);
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, -3.1, -58);
+  // Sits at the real Jarama river gorge floor (~825.5m a.s.l., -4.5m below the 830m monastery terrace)
+  mesh.position.set(0, -4.3, 0);
   return { mesh, uniforms };
 }
 
@@ -548,7 +546,7 @@ export function createValleyEnvironment(
   pmremGenerator.compileEquirectangularShader();
   let envRT: THREE.WebGLRenderTarget | null = null;
 
-  // 2. Real Georeferenced Retiendas Valley Terrain (440m x 440m) with Slope-Aware PBR Coloring + Normal Map
+  // 2. Real Georeferenced Retiendas Terrain (440m x 440m) draped with REAL 2048px IGN PNOA Aerial Orthophoto (CC-BY 4.0)
   const size = 440;
   const segs = 180;
   const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
@@ -562,54 +560,17 @@ export function createValleyEnvironment(
   }
   terrainGeo.computeVertexNormals();
 
-  const normals = terrainGeo.attributes.normal;
-  const colors: number[] = [];
-  const cMeadow = new THREE.Color('#667340');
-  const cDryGrass = new THREE.Color('#9e8c5d');
-  const cRiverbank = new THREE.Color('#425930');
-  const cPebble = new THREE.Color('#8c8272');
-  const cLimestoneRock = new THREE.Color('#857b6c');
-  const cPath = new THREE.Color('#b09d7c');
-  const temp = new THREE.Color();
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const slope = 1 - normals.getY(i); // 0 = flat, higher = steep canyon wall
-
-    const pathCenterX = Math.sin(z * 0.055) * 4.6;
-    const distPath = Math.abs(x - pathCenterX);
-    const pathFactor =
-      z > 14 && z < 110 ? Math.max(0, 1 - Math.max(0, distPath - 1.6) / 2.2) : 0;
-
-    if (y < -2.6) {
-      temp.copy(cPebble);
-    } else if (y < -1.3) {
-      temp.copy(cRiverbank);
-    } else {
-      const noise = 0.5 + 0.5 * Math.sin(x * 0.06 + Math.cos(z * 0.04)) * Math.cos(z * 0.055);
-      temp.copy(cMeadow).lerp(cDryGrass, noise * 0.58);
-      // Expose rocky Guadalajara limestone & slate on steeper Hoz del Jarama canyon slopes
-      const rockBlend = Math.min(1, Math.max(0, (slope - 0.04) * 5.5 + Math.max(0, y - 14) * 0.025));
-      temp.lerp(cLimestoneRock, rockBlend * 0.85);
-    }
-
-    if (pathFactor > 0) {
-      temp.lerp(cPath, pathFactor * 0.85);
-    }
-    colors.push(temp.r, temp.g, temp.b);
-  }
-
-  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   const terrainPBR = createTerrainPBRTextures();
+  const texLoader = new THREE.TextureLoader();
+  const orthoTex = texLoader.load(`${import.meta.env.BASE_URL}textures/retiendas-pnoa-ortho.jpg`);
+  orthoTex.colorSpace = THREE.SRGBColorSpace;
+  orthoTex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 
   const terrainMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    map: terrainPBR.map,
+    map: orthoTex,
     normalMap: terrainPBR.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.96,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.94,
     metalness: 0.0,
   });
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);

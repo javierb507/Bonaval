@@ -71,10 +71,13 @@ Para evitar problemas de derechos de autor, todas las fotografías de referencia
 > **Cómo citar fotografías de Wikimedia Commons (ejemplo CC BY-SA 4.0):**
 > `Foto: [Nombre del autor] — "Monasterio de Santa María de Bonaval, Retiendas", vía Wikimedia Commons, licencia CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).`
 
-### C. Cartografía, elevación real (DEM) y LiDAR abiertos
+### C. Cartografía, ortofoto aérea real (IGN PNOA) y elevación real (DEM)
 
+- **Ortofoto aérea real de máxima actualidad (`public/textures/retiendas-pnoa-ortho.jpg`, 2048×2048 px):**
+  - Obtenida del servicio WMS oficial **PNOA — Instituto Geográfico Nacional de España** (`https://www.ign.es/wms-inspire/pnoa-ma`, capa `OI.OrthoimageCoverage`), cubriendo `440 m × 440 m` centrados exactamente sobre las ruinas del Monasterio de Santa María de Bonaval (`40.9671°N, -3.2952°W`).
+  - **Licencia:** `CC-BY 4.0 ign.es` (Instituto Geográfico Nacional de España).
 - **Modelo Digital de Elevación (DEM) integrado en el visor (`src/environment/retiendasDem.json`):**
-  - Malla real georreferenciada de **33 × 33 puntos (1.089 cotas)** sobre `480 m × 480 m` centrada en las coordenadas exactas del monasterio (`40.96722°N, -3.28278°W`, cota base **878,8 m s.n.m.**, rango real en el valle de **862,3 m** en la Hoz del Jarama a **960,5 m** en las laderas circundantes), obtenida de datos SRTM / Open-Elevation para funcionamiento 100 % offline.
+  - Malla real georreferenciada de **21 × 21 puntos (441 cotas)** sobre `440 m × 440 m` centrada en `40.9671°N, -3.2952°W` (cota base real **830,0 m s.n.m.**, rango real de **825,0 m** en el cauce del río Jarama a **889,0 m** en las laderas de la Hoz del Jarama), obtenida de Copernicus DEM (`CC-BY 4.0`).
 - **Centro de Descargas del CNIG / IGN (España) — para futuras mejoras de resolución submétrica:**
   - URL: https://centrodedescargas.cnig.es/
   - Conjuntos de datos útiles para la hoja de **Retiendas (Guadalajara)**:
