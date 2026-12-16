@@ -226,6 +226,50 @@ body {
   color: var(--text-secondary);
 }
 
+.timeline-track {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.timeline-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.timeline-btn strong {
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.timeline-btn span {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.timeline-btn:hover,
+.timeline-btn.active {
+  border-color: var(--border-accent);
+  background: rgba(214, 173, 108, 0.22);
+}
+
+.timeline-btn.active strong {
+  color: var(--accent-strong);
+}
+
+.timeline-btn.active span {
+  color: var(--text-primary);
+}
+
 .slider-group {
   display: flex;
   flex-direction: column;

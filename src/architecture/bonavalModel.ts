@@ -21,6 +21,7 @@ import {
 } from './geometryHelpers';
 
 export type ViewMode = 'ruins' | 'reconstructed' | 'compare';
+export type TimelineEra = '1164' | '1300' | '1821' | '2018';
 
 export interface BonavalAssembly {
   root: THREE.Group;
@@ -28,6 +29,7 @@ export interface BonavalAssembly {
   ruinsOnlyGroup: THREE.Group;
   reconstructedGroup: THREE.Group;
   setMode: (mode: ViewMode, compareRatio?: number) => void;
+  setTimelineEra: (era: TimelineEra) => void;
   setScientificOverlay: (enabled: boolean) => void;
 }
 
@@ -76,6 +78,17 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
   reconstructedGroup.name = 'Reconstruccion_Historica_Cisterciense';
   root.add(reconstructedGroup);
 
+  // 4. Foundational construction phase (c. 1164-1220): medieval timber scaffolding & nave masonry in progress
+  const foundationalGroup = new THREE.Group();
+  foundationalGroup.name = 'Fase_Fundacional_Obras_1164';
+  foundationalGroup.visible = false;
+  root.add(foundationalGroup);
+
+  // 5. Modern 2018 JCCM consolidation elements (gravel + interpretive lectern — hidden in 1821 abandonment era!)
+  const consolidation2018Group = new THREE.Group();
+  consolidation2018Group.name = 'Consolidacion_JCCM_2018';
+  root.add(consolidation2018Group);
+
   const stoneRuin = materials.ashlarRuins;
   const stoneSouth = materials.ashlarSouthWeathered;
   const stoneNorth = materials.ashlarNorthMossy;
@@ -102,8 +115,8 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
   // Elevated presbytery steps (gradas del presbiterio)
   ruinsBaseGroup.add(makeBox(10.2, 0.34, 8.2, 9.5, 0.17, 0, trim));
 
-  // Consolidation gravel patches in ruins mode (west/north nave)
-  ruinsOnlyGroup.add(makeBox(20.6, 0.06, 17.8, -14.7, 0.03, 0, materials.gravel));
+  // Consolidation gravel patches (only visible in 2018 consolidated ruins, not in 1821 abandonment)
+  consolidation2018Group.add(makeBox(20.6, 0.06, 17.8, -14.7, 0.03, 0, materials.gravel));
 
   // =========================================================================
   // B. CROSSING (EL CRUCERO) — 4 Monumental Piers & Soaring Pointed Arches
@@ -996,7 +1009,7 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
   enableShadows(cloisterGroup);
   reconstructedGroup.add(cloisterGroup);
 
-  // Discreet JCCM 2018 heritage trail lectern / signpost near the south approach path (ruins mode)
+  // Discreet JCCM 2018 heritage trail lectern / signpost near the south approach path (2018 consolidation only)
   const lecternGroup = new THREE.Group();
   lecternGroup.position.set(5.4, 0, 19.2);
   lecternGroup.rotation.y = -0.35;
@@ -1009,7 +1022,29 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
   plaque.rotation.x = 0.45;
   lecternGroup.add(plaque);
   enableShadows(lecternGroup);
-  ruinsOnlyGroup.add(lecternGroup);
+  consolidation2018Group.add(lecternGroup);
+
+  // Medieval timber scaffolding & wooden crane (cabria) for c. 1164-1220 Foundational Construction Era
+  const scaffXCoords = [-6.5, -11.5, -16.5];
+  for (const sx of scaffXCoords) {
+    for (const sz of [-5.8, 5.8]) {
+      foundationalGroup.add(makeBox(0.18, 9.2, 0.18, sx, 4.6, sz, woodMat));
+      foundationalGroup.add(makeBox(0.18, 9.2, 0.18, sx - 2.6, 4.6, sz, woodMat));
+      foundationalGroup.add(makeBox(3.2, 0.14, 1.35, sx - 1.3, 3.6, sz, woodMat));
+      foundationalGroup.add(makeBox(3.2, 0.14, 1.35, sx - 1.3, 7.0, sz, woodMat));
+    }
+  }
+  // Rising freshly-cut limestone ashlar courses along the west nave foundations + wooden jib crane
+  foundationalGroup.add(makeBox(16.0, 2.6, 0.9, -12.5, 1.3, -9.2, stoneNew));
+  foundationalGroup.add(makeBox(16.0, 4.2, 0.9, -12.5, 2.1, 9.2, stoneNew));
+  const craneMast = makeBox(0.32, 6.2, 0.32, -4.2, 11.4, -3.2, woodMat);
+  const craneBoom = makeBox(5.2, 0.24, 0.24, -6.2, 13.8, -3.2, woodMat);
+  craneBoom.rotation.z = -0.32;
+  foundationalGroup.add(craneMast, craneBoom);
+  for (let b = 0; b < 5; b++) {
+    foundationalGroup.add(makeBox(1.1, 0.55, 0.65, -14.0 + b * 1.3, 0.28, -1.8, stoneNew));
+  }
+  enableShadows(foundationalGroup);
 
   // =========================================================================
   // MODE SWITCHING, SCIENTIFIC MSI OVERLAY & COMPARISON FADE LOGIC
@@ -1031,13 +1066,16 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
   });
 
   const setMode = (mode: ViewMode, compareRatio = 0.5) => {
+    foundationalGroup.visible = false;
     if (mode === 'ruins') {
       ruinsBaseGroup.visible = true;
       ruinsOnlyGroup.visible = true;
+      consolidation2018Group.visible = true;
       reconstructedGroup.visible = false;
     } else if (mode === 'reconstructed') {
       ruinsBaseGroup.visible = true;
       ruinsOnlyGroup.visible = false;
+      consolidation2018Group.visible = false;
       reconstructedGroup.visible = true;
       for (const m of reconClonedMaterials) {
         const std = m as THREE.MeshStandardMaterial;
@@ -1050,6 +1088,7 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     } else {
       ruinsBaseGroup.visible = true;
       ruinsOnlyGroup.visible = compareRatio < 0.35;
+      consolidation2018Group.visible = compareRatio < 0.35;
       reconstructedGroup.visible = compareRatio > 0.02;
       const alpha = Math.max(0.05, Math.min(1, compareRatio));
       for (const m of reconClonedMaterials) {
@@ -1061,6 +1100,31 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
         std.depthWrite = targetOpacity > 0.75 && !isGlass;
         std.needsUpdate = true;
       }
+    }
+  };
+
+  /**
+   * Switches between the 4 documented historical construction & conservation eras (Issue #6):
+   * - '1164': Foundational construction (eastern cabecera + crossing + medieval timber scaffolding)
+   * - '1300': Cistercian monastic peak (full reconstructed church, roofs & northern cloister)
+   * - '1821': Post-disentailment abandonment & collapse (ruins without 2018 JCCM consolidation)
+   * - '2018': Present-day consolidated BIC ruins (JCCM 2018 visitor consolidation)
+   */
+  const setTimelineEra = (era: TimelineEra) => {
+    if (era === '1164') {
+      ruinsBaseGroup.visible = true;
+      ruinsOnlyGroup.visible = false;
+      consolidation2018Group.visible = false;
+      reconstructedGroup.visible = false;
+      foundationalGroup.visible = true;
+    } else if (era === '1300') {
+      setMode('reconstructed');
+    } else if (era === '1821') {
+      setMode('ruins');
+      consolidation2018Group.visible = false;
+    } else {
+      setMode('ruins');
+      consolidation2018Group.visible = true;
     }
   };
 
@@ -1092,6 +1156,7 @@ export function buildBonavalMonastery(materials: BonavalMaterials): BonavalAssem
     ruinsOnlyGroup,
     reconstructedGroup,
     setMode,
+    setTimelineEra,
     setScientificOverlay,
   };
 }

@@ -5,7 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createBonavalMaterials } from './materials';
-import { buildBonavalMonastery, ViewMode } from './architecture/bonavalModel';
+import { buildBonavalMonastery, TimelineEra, ViewMode } from './architecture/bonavalModel';
 import { createValleyEnvironment } from './environment/valleyEnvironment';
 import { AnnotationManager } from './annotations';
 import { exportMonasteryToGLTF, exportMonasteryToUSDZ } from './exporter';
@@ -286,10 +286,49 @@ function applyMode(mode: ViewMode): void {
   bonaval.setMode(mode, ratio);
 }
 
+const TIMELINE_NOTES: Record<TimelineEra, string> = {
+  '1164':
+    'c. 1164–1220 · Fase fundacional (Alfonso VIII y monjes de Valbuena): cabecera triabsidal con bóveda sexpartita y crucero concluidos; naves occidentales en obra con andamiaje y cabria medieval.',
+  '1300':
+    's. XIII–XVI · Plenitud monástica cisterciense: templo completo de tres naves con bóvedas de crucería, cubiertas de teja árabe, sillería de coro, espadaña e hipótesis de claustro norte.',
+  '1821':
+    '1821–s. XX · Desamortización y abandono: salida de la comunidad monástica, expolio y desplome progresivo de cubiertas, bóvedas y nave septentrional sin consolidación.',
+  '2018':
+    'Actualidad (BIC 1992 · Consolidación JCCM 2018): ruina consolidada y acondicionada para visitas guiadas junto a la Hoz del río Jarama.',
+};
+
+const timelineButtons = document.querySelectorAll<HTMLButtonElement>('.timeline-btn');
+const timelineNote = document.getElementById('timeline-note')!;
+
+function applyTimelineEra(era: TimelineEra): void {
+  timelineButtons.forEach((b) => b.classList.toggle('active', b.dataset.era === era));
+  timelineNote.textContent = TIMELINE_NOTES[era];
+  bonaval.setTimelineEra(era);
+
+  // Keep top mode switcher visually synchronized
+  const mappedMode: ViewMode = era === '1300' ? 'reconstructed' : 'ruins';
+  currentMode = mappedMode;
+  modeButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === mappedMode));
+  compareGroup.style.display = 'none';
+  modeDesc.textContent = MODE_DESCRIPTIONS[mappedMode];
+}
+
+timelineButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const era = btn.dataset.era as TimelineEra;
+    if (era) applyTimelineEra(era);
+  });
+});
+
 modeButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     const mode = btn.dataset.mode as ViewMode;
-    if (mode) applyMode(mode);
+    if (mode) {
+      applyMode(mode);
+      const syncEra: TimelineEra = mode === 'ruins' ? '2018' : '1300';
+      timelineButtons.forEach((b) => b.classList.toggle('active', b.dataset.era === syncEra));
+      timelineNote.textContent = TIMELINE_NOTES[syncEra];
+    }
   });
 });
 
