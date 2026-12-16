@@ -123,6 +123,14 @@
           <span>Entorno del valle del Jarama</span>
         </label>
         <label class="toggle-row">
+          <input type="checkbox" id="toggle-soundscape" />
+          <span>🌿 Paisaje sonoro 3D (río, brisa y coro)</span>
+        </label>
+        <div class="preset-row" style="grid-template-columns: 1fr auto; align-items: center; gap: 8px;">
+          <input type="range" id="soundscape-vol" min="0" max="1" step="0.05" value="0.65" title="Volumen del ambiente sonoro" />
+          <button class="chip-btn" id="btn-bell" title="Tocar campana de la espadaña">🔔 Campana</button>
+        </div>
+        <label class="toggle-row">
           <input type="checkbox" id="toggle-msi" />
           <span>Capa científica: Deterioro salino (MSI)</span>
         </label>

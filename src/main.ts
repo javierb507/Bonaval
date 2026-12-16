@@ -10,6 +10,7 @@ import { createValleyEnvironment } from './environment/valleyEnvironment';
 import { AnnotationManager } from './annotations';
 import { exportMonasteryToGLTF, exportMonasteryToUSDZ } from './exporter';
 import { InteriorTourController } from './interiorTour';
+import { BonavalSoundscape } from './soundscape';
 
 interface CameraPreset {
   pos: THREE.Vector3;
@@ -113,6 +114,7 @@ const bonaval = buildBonavalMonastery(materials);
 scene.add(bonaval.root);
 
 const environment = createValleyEnvironment(scene, renderer);
+const soundscape = new BonavalSoundscape();
 
 // =========================================================================
 // CAMERA FLY-TO & CINEMATIC DRONE TOUR SPLINE
@@ -385,6 +387,22 @@ toggleEnv.addEventListener('change', () => {
   environment.group.visible = toggleEnv.checked;
 });
 
+const toggleSoundscape = document.getElementById('toggle-soundscape') as HTMLInputElement;
+toggleSoundscape?.addEventListener('change', () => {
+  const on = soundscape.toggle();
+  toggleSoundscape.checked = on;
+  showToast(on ? 'Paisaje sonoro 3D activado (río Jarama, brisa y acústica interior)' : 'Paisaje sonoro silenciado');
+});
+
+const soundscapeVol = document.getElementById('soundscape-vol') as HTMLInputElement;
+soundscapeVol?.addEventListener('input', () => {
+  soundscape.setVolume(Number(soundscapeVol.value));
+});
+
+document.getElementById('btn-bell')?.addEventListener('click', () => {
+  soundscape.playBell();
+});
+
 const toggleMsi = document.getElementById('toggle-msi') as HTMLInputElement;
 const msiLegend = document.getElementById('msi-legend')!;
 toggleMsi.addEventListener('change', () => {
@@ -524,6 +542,12 @@ function animate(): void {
   }
 
   environment.updateAnimation(elapsed);
+  soundscape.update(
+    camera.position,
+    interiorTour.active,
+    Number(timeSlider.value),
+    interiorTour.isAudioPlaying()
+  );
 
   if (renderer.xr.isPresenting) {
     renderer.render(scene, camera);

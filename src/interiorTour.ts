@@ -440,6 +440,10 @@ export class InteriorTourController {
     if (this.audioEl) this.audioEl.volume = this.audioVolume;
   }
 
+  public isAudioPlaying(): boolean {
+    return this.audioPlaying;
+  }
+
   public toggleAudio(): boolean {
     this.audioEnabled = !this.audioEnabled;
     if (this.audioEnabled && this.active) {
