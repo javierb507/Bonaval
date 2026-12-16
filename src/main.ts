@@ -344,7 +344,7 @@ compareSlider.addEventListener('input', () => {
 // Time of day lighting controls
 const timeSlider = document.getElementById('time-slider') as HTMLInputElement;
 const timeValue = document.getElementById('time-value')!;
-const timeChips = document.querySelectorAll<HTMLButtonElement>('.chip-btn');
+const timeChips = document.querySelectorAll<HTMLButtonElement>('.chip-btn[data-time]');
 
 function formatHour(h: number): string {
   const hrs = Math.floor(h);
@@ -353,6 +353,7 @@ function formatHour(h: number): string {
 }
 
 function setTime(hour: number): void {
+  if (!Number.isFinite(hour)) return;
   timeSlider.value = String(hour);
   timeValue.textContent = formatHour(hour);
   environment.updateTimeOfDay(hour);
