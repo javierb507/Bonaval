@@ -8,7 +8,7 @@ import { createBonavalMaterials } from './materials';
 import { buildBonavalMonastery, ViewMode } from './architecture/bonavalModel';
 import { createValleyEnvironment } from './environment/valleyEnvironment';
 import { AnnotationManager } from './annotations';
-import { exportMonasteryToGLTF } from './exporter';
+import { exportMonasteryToGLTF, exportMonasteryToUSDZ } from './exporter';
 import { InteriorTourController } from './interiorTour';
 
 interface CameraPreset {
@@ -74,7 +74,13 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.xr.enabled = true;
 container.appendChild(renderer.domElement);
+
+// VR camera rig positioned at human eye-level inside the nave when entering WebXR
+const vrRig = new THREE.Group();
+vrRig.name = 'WebXR_VR_Rig';
+scene.add(vrRig);
 
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
@@ -380,7 +386,7 @@ function showToast(msg: string): void {
   }, 3200);
 }
 
-// Export buttons (.glb & .gltf)
+// Export buttons (.glb, .gltf & AR .usdz)
 document.getElementById('btn-export-glb')?.addEventListener('click', () => {
   const suffix = currentMode === 'ruins' ? 'ruinas' : 'reconstruccion';
   exportMonasteryToGLTF(bonaval.root, true, `monasterio-bonaval-${suffix}`, showToast);
@@ -389,6 +395,50 @@ document.getElementById('btn-export-glb')?.addEventListener('click', () => {
 document.getElementById('btn-export-gltf')?.addEventListener('click', () => {
   const suffix = currentMode === 'ruins' ? 'ruinas' : 'reconstruccion';
   exportMonasteryToGLTF(bonaval.root, false, `monasterio-bonaval-${suffix}`, showToast);
+});
+
+document.getElementById('btn-export-usdz')?.addEventListener('click', () => {
+  const suffix = currentMode === 'ruins' ? 'ruinas' : 'reconstruccion';
+  void exportMonasteryToUSDZ(bonaval.root, `monasterio-bonaval-ar-${suffix}`, showToast);
+});
+
+// WebXR Immersive VR launcher (1:1 scale inside the church!)
+const btnVr = document.getElementById('btn-vr') as HTMLButtonElement;
+let activeXrSession: XRSession | null = null;
+
+btnVr?.addEventListener('click', async () => {
+  if (activeXrSession) {
+    await activeXrSession.end();
+    return;
+  }
+  const xr = (navigator as Navigator & { xr?: XRSystem }).xr;
+  if (!xr) {
+    showToast('WebXR no disponible en este navegador. Abre la URL HTTPS en unas gafas VR (Meta Quest / Vision Pro).');
+    return;
+  }
+  try {
+    const supported = await xr.isSessionSupported('immersive-vr');
+    if (!supported) {
+      showToast('No se detectaron gafas VR compatibles conectadas a este dispositivo.');
+      return;
+    }
+    const session = await xr.requestSession('immersive-vr', {
+      optionalFeatures: ['local-floor', 'bounded-floor'],
+    });
+    activeXrSession = session;
+    btnVr.classList.add('active');
+    vrRig.position.set(-6, 0, 0);
+    vrRig.add(camera);
+    session.addEventListener('end', () => {
+      activeXrSession = null;
+      btnVr.classList.remove('active');
+      scene.add(camera);
+    });
+    await renderer.xr.setSession(session);
+  } catch (err) {
+    console.error('Error iniciando sesión WebXR:', err);
+    showToast('No se pudo iniciar la sesión WebXR.');
+  }
 });
 
 // =========================================================================
@@ -409,33 +459,39 @@ const tourPosTemp = new THREE.Vector3();
 const tourLookTemp = new THREE.Vector3();
 
 function animate(): void {
-  requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
 
-  if (interiorTour.active) {
-    interiorTour.update(delta, elapsed);
-  } else if (cinematicTourActive) {
-    cinematicT = (cinematicT + delta * 0.022) % 1;
-    tourPosCurve.getPointAt(cinematicT, tourPosTemp);
-    tourLookCurve.getPointAt(cinematicT, tourLookTemp);
-    camera.position.lerp(tourPosTemp, 0.04);
-    controls.target.lerp(tourLookTemp, 0.05);
-  } else if (camAnimActive) {
-    camera.position.lerp(camGoalPos, 0.065);
-    controls.target.lerp(camGoalTarget, 0.065);
-    if (
-      camera.position.distanceTo(camGoalPos) < 0.15 &&
-      controls.target.distanceTo(camGoalTarget) < 0.15
-    ) {
-      camAnimActive = false;
+  if (!renderer.xr.isPresenting) {
+    if (interiorTour.active) {
+      interiorTour.update(delta, elapsed);
+    } else if (cinematicTourActive) {
+      cinematicT = (cinematicT + delta * 0.022) % 1;
+      tourPosCurve.getPointAt(cinematicT, tourPosTemp);
+      tourLookCurve.getPointAt(cinematicT, tourLookTemp);
+      camera.position.lerp(tourPosTemp, 0.04);
+      controls.target.lerp(tourLookTemp, 0.05);
+    } else if (camAnimActive) {
+      camera.position.lerp(camGoalPos, 0.065);
+      controls.target.lerp(camGoalTarget, 0.065);
+      if (
+        camera.position.distanceTo(camGoalPos) < 0.15 &&
+        controls.target.distanceTo(camGoalTarget) < 0.15
+      ) {
+        camAnimActive = false;
+      }
     }
+    controls.update();
   }
 
-  controls.update();
   environment.updateAnimation(elapsed);
-  composer.render();
-  annotations.update(camera, window.innerWidth, window.innerHeight);
+
+  if (renderer.xr.isPresenting) {
+    renderer.render(scene, camera);
+  } else {
+    composer.render();
+    annotations.update(camera, window.innerWidth, window.innerHeight);
+  }
 }
 
-animate();
+renderer.setAnimationLoop(animate);

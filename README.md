@@ -6,7 +6,9 @@
 >
 > — **San Bernardo de Claraval** *(inspirador de la espiritualidad y la arquitectura austera del Císter, s. XII)*
 
-Visor 3D interactivo realista del **Monasterio de Santa María de Bonaval** (Retiendas, Guadalajara, `40.9671°N, -3.2952°W`, **830 m s.n.m.**), cenobio cisterciense fundado en 1164 junto al río Jarama. Construido con **Three.js**, **TypeScript** y **Vite**, combina **ortofoto aérea real IGN PNOA (`2048×2048 px`, `CC-BY 4.0`)**, **Modelo Digital de Elevación real (DEM)**, modo dual **Ruinas actuales / Reconstrucción histórica / Comparar**, **capa científica de meteorización salina (MSI)**, **Tour Interior 360° con minimapa 2D y audioguía neuronal en español**, y exportación directa a `.glb` / `.gltf`.
+Visor 3D interactivo realista del **Monasterio de Santa María de Bonaval** (Retiendas, Guadalajara, `40.9671°N, -3.2952°W`, **830 m s.n.m.**), cenobio cisterciense fundado en 1164 junto al río Jarama. Construido con **Three.js**, **TypeScript** y **Vite**, combina **ortofoto aérea real IGN PNOA (`2048×2048 px`, `CC-BY 4.0`)**, **Modelo Digital de Elevación real (DEM)**, modo dual **Ruinas actuales / Reconstrucción histórica / Comparar**, **capa científica de meteorización salina (MSI)**, **Tour Interior 360° con minimapa 2D y audioguía neuronal en español**, soporte **WebXR (VR) / AR (`.usdz`)** y exportación directa a `.glb` / `.gltf`.
+
+> **Demo online (GitHub Pages):** https://javierb507.github.io/Bonaval/ *(despliegue automático vía GitHub Actions — ver [docs/DESPLIEGUE_Y_VR_AR.md](docs/DESPLIEGUE_Y_VR_AR.md))*
 
 ![Vista aérea de la reconstrucción histórica del Monasterio de Bonaval sobre ortofoto IGN PNOA](docs/screenshots/01-reconstruccion-aerea.png)
 
@@ -51,8 +53,8 @@ Recorrido a escala humana (`1,8 m`) por 8 estancias —incluyendo ascenso animad
   - Cielo físico atmosférico (`Sky`) + IBL (`PMREMGenerator`), sombras `4096×4096`, postprocesado `ACESFilmic` + `UnrealBloomPass`, shader GLSL animado para el río Jarama, encinas y chopos con follaje recortado (`alphaTest`), hierba silvestre, rocas calizas esculpidas y bandada de aves serranas animadas.
 - **Escultura y materiales PBR con rigor:**
   - Texturas PBR procedurales con **mapas normales Sobel**, **mapas de Ambient Occlusion (AO)**, **marcas de cantero medievales** talladas en relieve, **puntas de diamante 3D** y capiteles vegetales en la Portada Sur.
-- **Vuelo cinematográfico y exportación 3D (`.glb` / `.gltf`):**
-  - Recorrido automático en dron y exportación directa del modelo visible con texturas PBR embebidas para **Blender**, **Unreal Engine** o **Unity**.
+- **Vuelo cinematográfico, WebXR (VR), Realidad Aumentada (AR) y exportación 3D:**
+  - Recorrido automático en dron, modo inmersivo **WebXR (`🥽 VR`)** a escala 1:1, exportación de maqueta **AR Quick Look (`.usdz`)** para iPhone/iPad (`📱 AR`) y descarga `.glb` / `.gltf` con texturas PBR embebidas para **Blender**, **Unreal Engine** o **Unity**.
 
 ---
 
@@ -116,6 +118,7 @@ Bonaval/
 Toda la documentación sobre las fuentes históricas y científicas consultadas (incluyendo el artículo Open Access *Sensors* 2024 `PMC11086225`, la ficha oficial JCCM `node/5477`, ortofoto IGN PNOA `CC-BY 4.0` y galerías CC de Wikimedia Commons) está en:
 
 - [docs/FUENTES_Y_REFERENCIAS.md](docs/FUENTES_Y_REFERENCIAS.md)
+- [docs/DESPLIEGUE_Y_VR_AR.md](docs/DESPLIEGUE_Y_VR_AR.md) *(publicación automática en GitHub Pages, modo WebXR VR y Realidad Aumentada `.usdz`)*
 
 ---
 
